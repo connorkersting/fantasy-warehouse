@@ -33,7 +33,7 @@ latest_roster_row AS (
 replay_only_players AS (
     SELECT
         player_key,
-        ANY_VALUE(position) AS position,
+        MIN(position) AS position,  -- deterministic if a player appears under two positions
     FROM proj_error
     WHERE player_key NOT IN (SELECT player_key FROM latest_roster_row)
     GROUP BY player_key
