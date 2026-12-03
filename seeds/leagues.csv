@@ -1,5 +1,5 @@
 league_key,league_name,platform,is_enabled
-bones,The Bones Are Their Money,espn,true
-msbai,MSBAi 2026,espn,true
-vols,Volsbyfiddy,espn,true
-sleeper,Fantasy Football 2026,sleeper,false
+bones,League A,espn,true
+msbai,League B,espn,true
+vols,League C,espn,true
+sleeper,League D,sleeper,false
