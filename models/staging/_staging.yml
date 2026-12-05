@@ -73,11 +73,15 @@ models:
         description: >
           Parsed from the message of espn_transactions rows ("scoring period N: ..."); NULL for other
           sources. NULL on an espn_transactions row only for the upstream "no NFL week" branch, which
-          writes one row and asks for no period. Any other NULL means the message format changed.
+          writes one row and asks for no period (exact message below). Any other NULL, a NULL message
+          included, means the message format changed. tests/assert_espn_transactions_period_window.sql
+          checks the periods of each run and league as a set.
         tests:
           - not_null:
               config:
-                where: "source_name = 'espn_transactions' AND message NOT LIKE 'no NFL week%'"
+                where: >-
+                  source_name = 'espn_transactions'
+                  AND (message IS NULL OR message <> 'no NFL week to ask for, so no bids this run')
 
   - name: stg_snapshots__roster
     description: "Grain: league x season x week x snapshot slot x player."

@@ -59,19 +59,30 @@ The grain becomes `run x source x league x scoring_period`:
   another source ever writes several rows per run, the test still fails.
 - The source grain test, the staging grain test and the `fct_fetch_health` grain test all add the
   period. `fct_fetch_health` gains a `scoring_period integer` column (contract enforced).
-- New staging test: `scoring_period` is `not_null` on `espn_transactions` rows except the no-week
-  message. If upstream rewords the message, the parse returns NULL and this fails loudly instead of
-  the rows silently colliding or passing.
+- New staging test: `scoring_period` is `not_null` on `espn_transactions` rows, except the one exact
+  upstream no-week message. A NULL message is not exempt. If upstream rewords the message, the parse
+  returns NULL and this fails loudly instead of the rows silently colliding or passing.
+- New singular test `tests/assert_espn_transactions_period_window.sql`: per run and league, the
+  periods are 1 to 3 distinct consecutive integers (at least 1), or there is a single no-week row with
+  no period. The key alone would accept a no-week row beside period rows, four periods, or a gap,
+  which the old test rejected and upstream cannot produce. If the upstream window changes, this fails
+  first.
 - A NULL period still groups as one value, so two no-week rows in one run, or two rows for the same
   period, still fail the grain test.
 
-Checked on synthetic rows (no upstream data): legit three-period run passes; same period twice, two
-no-week rows, a duplicated non-transactions source with a period-like message, a duplicated global
-source, and an upper-cased source name all fail; a reworded message fails the parse test.
+Checked on synthetic rows (no upstream data), 23 cases. Pass: a three-period run, the week 1 and 2
+clamps, one no-week row, two leagues in one run. Fail: the same period twice, two no-week rows, a
+no-week row beside a period row, four periods, a gap, period 0, a duplicated non-transactions source
+with a period-like message, a duplicated global source, an upper-cased source name, a reworded
+message, a NULL message, and a near-miss no-week message.
 
-Results: `dbt build` on the branch gave PASS=138 WARN=0 ERROR=0 SKIP=0 (baseline PASS=116 ERROR=1
-SKIP=20; 138 = 137 + the new parse test). The reconciliation for `fct_fetch_health` balanced on rows
-and on the `rows_fetched` sum.
+Results: `dbt build` on the branch gave PASS=139 WARN=0 ERROR=0 SKIP=0 (baseline PASS=116 ERROR=1
+SKIP=20; 139 = 137 + the parse test + the window test). The reconciliation for `fct_fetch_health`
+balanced on rows and on the `rows_fetched` sum.
+
+Code review: Codex (read-only, effort high, code only) on the first commit found two should-fix gaps,
+both accepted: the parse test's exemption skipped NULL messages and any text starting "no NFL week",
+and the new key accepted impossible period sets. Both are fixed above.
 
 Why it waits for review: it changes a declared grain and edits a source test and a mart contract,
 which the project rules reserve for Connor's explicit OK.
