@@ -60,19 +60,21 @@ The grain becomes `run x source x league x scoring_period`:
 - The source grain test, the staging grain test and the `fct_fetch_health` grain test all add the
   period. `fct_fetch_health` gains a `scoring_period integer` column (contract enforced).
 - New staging test: `scoring_period` is `not_null` on `espn_transactions` rows, except the one exact
-  upstream no-week message. A NULL message is not exempt. If upstream rewords the message, the parse
-  returns NULL and this fails loudly instead of the rows silently colliding or passing.
+  upstream no-week message. A NULL message is not exempt. If upstream changes the
+  `scoring period N:` prefix, the parse returns NULL and this fails loudly. A change after the prefix
+  still parses and is not caught, and does not need to be: only the period is read from the text.
 - New singular test `tests/assert_espn_transactions_period_window.sql`: per run and league, the
-  periods are 1 to 3 distinct consecutive integers (at least 1), or there is a single no-week row with
-  no period. The key alone would accept a no-week row beside period rows, four periods, or a gap,
-  which the old test rejected and upstream cannot produce. If the upstream window changes, this fails
-  first.
+  periods are 3 distinct consecutive integers, or {1} or {1, 2} in weeks 1 and 2 (the clamp at 1),
+  or there is a single no-week row with no period. The key alone would accept a no-week row beside
+  period rows, four periods, a gap, or a short window like {5, 6}, all of which the old test rejected
+  and upstream cannot produce. If the upstream window changes, this fails first.
 - A NULL period still groups as one value, so two no-week rows in one run, or two rows for the same
   period, still fail the grain test.
 
-Checked on synthetic rows (no upstream data), 23 cases. Pass: a three-period run, the week 1 and 2
-clamps, one no-week row, two leagues in one run. Fail: the same period twice, two no-week rows, a
-no-week row beside a period row, four periods, a gap, period 0, a duplicated non-transactions source
+Checked on synthetic rows (no upstream data), 26 cases. Pass: a three-period run, periods {1, 2, 3},
+the week 1 and 2 clamps, one no-week row, two leagues in one run. Fail: the same period twice, two
+no-week rows, a no-week row beside a period row, four periods, a gap, short windows {5, 6} and {5},
+period 0, a duplicated non-transactions source
 with a period-like message, a duplicated global source, an upper-cased source name, a reworded
 message, a NULL message, and a near-miss no-week message.
 
@@ -82,7 +84,9 @@ balanced on rows and on the `rows_fetched` sum.
 
 Code review: Codex (read-only, effort high, code only) on the first commit found two should-fix gaps,
 both accepted: the parse test's exemption skipped NULL messages and any text starting "no NFL week",
-and the new key accepted impossible period sets. Both are fixed above.
+and the new key accepted impossible period sets. Both are fixed above. A re-review confirmed both
+fixes and found that short windows not starting at 1 still passed, and that this doc overstated
+message-drift detection; both are fixed too.
 
 Why it waits for review: it changes a declared grain and edits a source test and a mart contract,
 which the project rules reserve for Connor's explicit OK.
