@@ -81,7 +81,11 @@ sources:
             tests: [not_null]
 
       - name: health_log
-        description: Append-only. One row per pipeline run x fetched source x league (league blank for global sources).
+        description: >
+          Append-only. One row per pipeline run x fetched source x league (league blank for global sources),
+          except espn_transactions, which writes one row per scoring period it asks for (up to three per
+          league per run, upstream DECISIONS 227). Its period is only in the message text
+          ("scoring period N: ..."), so the grain test parses it out. See docs/health_log_grain.md.
         meta:
           external_location: >-
             read_csv('{{ env_var("FANTASY_FOOTBALL_DIR", "../fantasy-football") | replace("'", "''") }}/state/health/health_log.csv',
@@ -93,8 +97,18 @@ sources:
         tests:
           - matches_source_contract:
               arguments: {contract_name: health_log, file_glob: "state/health/health_log.csv"}
+          # The scoring-period expression must match stg_health__fetch_log.scoring_period.
           - unique_combination_of_columns:
-              arguments: {combination_of_columns: [run_id, source, league_key]}
+              name: source_unique_health_log_run_id__source__league_key__scoring_period
+              arguments:
+                combination_of_columns:
+                  - run_id
+                  - source
+                  - league_key
+                  - >-
+                    CASE WHEN source = 'espn_transactions'
+                    THEN TRY_CAST(regexp_extract(message, '^scoring period ([0-9]+):', 1) AS INTEGER)
+                    END AS scoring_period
         columns:
           - name: run_id
             tests: [not_null]

@@ -177,12 +177,14 @@ models:
       - {name: n_players, data_type: integer}
 
   - name: fct_fetch_health
-    description: "Grain: run x source x league ('global' for league-independent sources)."
+    description: >
+      Grain: run x source x league x scoring period ('global' for league-independent sources;
+      scoring_period is set only for espn_transactions).
     config:
       contract: {enforced: true}
     tests:
       - unique_combination_of_columns:
-          arguments: {combination_of_columns: [run_id, source_name, league_key]}
+          arguments: {combination_of_columns: [run_id, source_name, league_key, scoring_period]}
     columns:
       - {name: run_id, data_type: varchar, tests: [not_null]}
       - {name: source_name, data_type: varchar, tests: [not_null]}
@@ -193,6 +195,9 @@ models:
           - relationships:
               arguments: {to: ref('dim_league'), field: league_key}
               config: {where: "league_key <> 'global'"}
+      - name: scoring_period
+        data_type: integer
+        description: Set only for espn_transactions (one row per scoring period asked for). Parse check is on stg.
       - name: run_slot
         data_type: varchar
         tests:
