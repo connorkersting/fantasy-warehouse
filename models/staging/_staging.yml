@@ -1,6 +1,8 @@
 version: 2
 
 # Staging: grain tests only (not_null + unique on the grain). Source-level tests aren't repeated here.
+# league_key is the neutral key from the local league_key_map source (a LEFT JOIN, the one step beyond
+# rename/cast). An upstream key missing from the map arrives as NULL and fails league_key's not_null test.
 models:
   - name: stg_replay__lineups
     description: "Grain: league x season x week x snapshot slot."

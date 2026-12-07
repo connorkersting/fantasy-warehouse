@@ -5,6 +5,13 @@ WITH source AS (
     SELECT * FROM {{ source('fantasy_football', 'snapshot_roster') }}
 ),
 
+league_keys AS (
+    SELECT
+        upstream_key,
+        league_key,
+    FROM {{ source('warehouse_local', 'league_key_map') }}
+),
+
 with_path AS (
     SELECT
         *,
@@ -20,7 +27,7 @@ renamed AS (
     SELECT
         CAST(path_parts.season AS INTEGER) AS season,
         CAST(path_parts.week AS INTEGER) AS week,
-        path_parts.league_key AS league_key,
+        lk.league_key,
         path_parts.snapshot_slot AS snapshot_slot,
         player_key,
         player_name,
@@ -37,7 +44,9 @@ renamed AS (
         CAST(proj_espn AS DOUBLE) AS projected_pts_espn,
         CAST(ecr_rank AS DOUBLE) AS ecr_rank,
         CAST(ecr_std AS DOUBLE) AS ecr_rank_std,
-    FROM with_path
+    FROM with_path AS s
+    LEFT JOIN league_keys AS lk
+        ON s.path_parts.league_key = lk.upstream_key
 )
 
 SELECT * FROM renamed

@@ -107,7 +107,9 @@ uv run python scripts/profile_sources.py    # grain and enum profile of the sour
 uv run python scripts/pin_source_schema.py  # re-pin the source contract (deliberately, after review)
 ```
 
-The warehouse file is `fantasy.duckdb` (git-ignored; override with `FANTASY_WAREHOUSE_DB`).
+The warehouse file is `fantasy.duckdb` (git-ignored; override with `FANTASY_WAREHOUSE_DB`). The build also
+needs `league_keys.local.csv` (git-ignored; override with `FANTASY_LEAGUE_KEY_MAP`), which maps each upstream
+league key to a neutral key; `league_keys.example.csv` shows the shape.
 
 ## Decisions
 
@@ -123,6 +125,11 @@ The warehouse file is `fantasy.duckdb` (git-ignored; override with `FANTASY_WARE
 - **Ranking and projection sources are separate enums** (`espn, cbs, blend, ecr, fp` vs
   `espn, cbs, consensus`). The accepted-values test caught that on the first build.
 - **DuckDB pinned below 2.0** until dbt-duckdb supports it.
+- **Neutral league keys, with the map kept off GitHub.** The upstream league keys hint at the real league
+  names, so staging maps them to `league_a`.. through a local, git-ignored CSV read like any other source.
+  A key missing from the map arrives as NULL and fails `not_null`; a duplicated map row fails `unique` and
+  skips everything downstream, so nothing fans out. Keeping the map in the seed would have published the
+  upstream keys anyway. Older commits still hold them; rewriting public history was not worth a force-push.
 
 ## Who built what
 

@@ -132,3 +132,29 @@ sources:
         columns:
           - name: player_key
             tests: [not_null]
+
+  # Not an upstream output: a local, git-ignored file this warehouse owns, so it has no pinned contract.
+  # A renamed column fails the staging models that read it (binder error); a missing file fails the build.
+  - name: warehouse_local
+    description: >
+      Files that stay on this machine. The upstream pipeline names each league with a key that hints at
+      the league's real name, so the public repo carries only neutral keys (league_a, ...) and the
+      mapping from upstream key to neutral key lives here, outside git.
+    tables:
+      - name: league_key_map
+        description: >
+          One row per upstream league key. Path from FANTASY_LEAGUE_KEY_MAP (default
+          league_keys.local.csv in the repo root, git-ignored); league_keys.example.csv shows the shape.
+        meta:
+          external_location: >-
+            read_csv('{{ env_var("FANTASY_LEAGUE_KEY_MAP", "league_keys.local.csv") | replace("'", "''") }}',
+            header=true, all_varchar=true)
+        columns:
+          - name: upstream_key
+            tests: [not_null, unique]
+          - name: league_key
+            tests:
+              - not_null
+              - unique
+              - relationships:
+                  arguments: {to: ref('leagues'), field: league_key}

@@ -11,7 +11,14 @@ models:
     columns:
       - name: league_key
         data_type: varchar
-        tests: [unique, not_null]
+        description: >
+          Neutral key (league_a, ...). Upstream keys hint at the real league names, so staging maps them
+          through the local league_key_map source and no upstream key reaches the marts or this repo.
+        tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments: {values: [league_a, league_b, league_c, league_d]}
       - name: league_name
         data_type: varchar
         tests: [not_null]
