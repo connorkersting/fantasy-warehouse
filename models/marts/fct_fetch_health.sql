@@ -1,4 +1,5 @@
--- Grain: one row per pipeline run x fetched source x league ('global' for league-independent sources).
+-- Grain: one row per pipeline run x fetched source x league x scoring period ('global' for
+-- league-independent sources; scoring_period is set only for espn_transactions).
 WITH fetch_log AS (
     SELECT * FROM {{ ref('stg_health__fetch_log') }}
 )
@@ -7,6 +8,7 @@ SELECT
     run_id,
     source_name,
     league_key,
+    scoring_period,
     run_slot,
     fetched_at,
     CAST(fetched_at AS DATE) AS fetch_date,
