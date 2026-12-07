@@ -152,9 +152,13 @@ sources:
         columns:
           - name: upstream_key
             tests: [not_null, unique]
+          # accepted_values has the map as its only parent, so a failure blocks the staging models.
+          # relationships has a second parent (the seed) and so blocks nothing; it stays as a cross-check.
           - name: league_key
             tests:
               - not_null
               - unique
+              - accepted_values:
+                  arguments: {values: [league_a, league_b, league_c, league_d]}
               - relationships:
                   arguments: {to: ref('leagues'), field: league_key}
