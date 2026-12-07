@@ -8,13 +8,20 @@ WITH source AS (
     SELECT * FROM {{ source('fantasy_football', 'health_log') }}
 ),
 
+league_keys AS (
+    SELECT
+        upstream_key,
+        league_key,
+    FROM {{ source('warehouse_local', 'league_key_map') }}
+),
+
 renamed AS (
     SELECT
         run_id,
         slot AS run_slot,
         CAST(ts_utc AS TIMESTAMPTZ) AS fetched_at,
         source AS source_name,
-        COALESCE(league_key, 'global') AS league_key,
+        CASE WHEN s.league_key IS NULL THEN 'global' ELSE lk.league_key END AS league_key,
         CASE WHEN source = 'espn_transactions'
             THEN TRY_CAST(regexp_extract(message, '^scoring period ([0-9]+):', 1) AS INTEGER)
         END AS scoring_period,
@@ -28,7 +35,9 @@ renamed AS (
         CAST(age_hours AS DOUBLE) AS upstream_age_hours,
         CAST(elapsed_s AS DOUBLE) AS elapsed_seconds,
         message,
-    FROM source
+    FROM source AS s
+    LEFT JOIN league_keys AS lk
+        ON s.league_key = lk.upstream_key
 )
 
 SELECT * FROM renamed
