@@ -169,6 +169,17 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
             (f"Hindsight capture (recommended points / best possible lineup's points): {pct(rec / hind)} pooled, "
             f"{lo:.0%} to {hi:.0%} across the {groups} league x slot groups. The platform's own lineups "
             f"captured {pct(plat / hind)} pooled."), ""]
+    # League x slot groups that gained or lost, without the league key.
+    moved = con.sql("""
+        SELECT a.snapshot_slot, a.n_weeks_evaluable, a.total_vs_platform_pts, l.is_enabled
+        FROM fct_advice_by_league_season AS a
+        JOIN dim_league AS l USING (league_key)
+        WHERE a.total_vs_platform_pts <> 0
+        ORDER BY a.total_vs_platform_pts DESC
+    """).fetchall()
+    out += ["Groups with a non-zero net (league x slot, league not named): "
+            + "; ".join(f"{slot} slot, {n} week{'' if n == 1 else 's'}, {pts:+.1f} pts ({'active' if on else 'disbanded'} league)"
+                        for slot, n, pts, on in moved) + ".", ""]
 
     # Pipeline health.
     health = con.sql("SELECT health_level, COUNT(*) FROM fct_fetch_health GROUP BY 1 ORDER BY 2 DESC").fetchall()
