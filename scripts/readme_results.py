@@ -41,7 +41,7 @@ player_week AS (
 naive AS (
     SELECT cur.league_key, cur.season, cur.week, cur.player_key, AVG(prev.actual_pts) AS naive_pts
     FROM player_week AS cur
-    JOIN player_week AS prev
+    INNER JOIN player_week AS prev
         ON prev.league_key = cur.league_key
         AND prev.player_key = cur.player_key
         AND prev.season = cur.season
@@ -58,6 +58,27 @@ FROM scoreable AS s
 JOIN naive AS n USING (league_key, season, week, player_key)
 GROUP BY s.projection_source
 ORDER BY source_mae
+"""
+
+
+# Head-to-head: only the league x season x week x slot x player rows that every projection source scored.
+COMMON_SQL = """
+WITH scoreable AS (
+    SELECT league_key, season, week, snapshot_slot, player_key, projection_source, projected_pts, actual_pts
+    FROM fct_projection_error
+    WHERE actual_pts IS NOT NULL AND projected_pts IS NOT NULL
+),
+all_sources AS (
+    SELECT league_key, season, week, snapshot_slot, player_key
+    FROM scoreable
+    GROUP BY ALL
+    HAVING COUNT(DISTINCT projection_source) = (SELECT COUNT(DISTINCT projection_source) FROM scoreable)
+)
+SELECT s.projection_source, COUNT(*) AS n, AVG(ABS(s.actual_pts - s.projected_pts)) AS mae
+FROM scoreable AS s
+JOIN all_sources USING (league_key, season, week, snapshot_slot, player_key)
+GROUP BY s.projection_source
+ORDER BY mae
 """
 
 
@@ -112,16 +133,24 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
         FROM fct_projection_error WHERE actual_pts IS NOT NULL AND projected_pts IS NOT NULL
     """).fetchone()
     out += ["## Projection accuracy", "",
-            (f"`fct_projection_accuracy_by_source`: {total:,} projections with a finished game, from up to three "
-            f"sources each, covering {pw:,} distinct player-weeks ({lspw:,} league x slot x player-weeks)."), "",
+            (f"`fct_projection_accuracy_by_source`: {total:,} projections with a finished game, up to three "
+             f"sources for each of {lspw:,} league x slot x player-weeks ({pw:,} distinct player-weeks: a player "
+             "can appear in more than one league or slot). MAE is per projection. Sources cover different rows "
+             "(CBS has no K or DST), so this table is not a head-to-head; the next one is."), "",
             "| Source | Projections | MAE (pts) | Mean error (pts) |", "|---|---|---|---|"]
     out += [f"| {LABELS.get(s, s)} | {n:,} | {fmt(m)} | {fmt(e)} |" for s, n, m, e in by_source]
+
+    common = con.sql(COMMON_SQL).fetchall()
+    out += ["", ("Head-to-head: only the league x slot x player-weeks that all three sources projected, so every "
+                 "source is scored on the same rows:"), "",
+            "| Source | Projections | MAE (pts) |", "|---|---|---|"]
+    out += [f"| {LABELS.get(s, s)} | {n:,} | {fmt(m)} |" for s, n, m in common]
 
     naive = con.sql(NAIVE_SQL).fetchall()
     if naive and naive[0][4] > 1:
         raise SystemExit("actual points differ within one league x player-week: the naive baseline is ambiguous")
-    out += ["", ("Naive baseline (the player's average actual points in earlier weeks of the same league and "
-            "season), on the projections where that history exists:"), "",
+    out += ["", ("Naive baseline (the player's average actual points in his earlier weeks of the same league and "
+                 "season that appear in this data), on the projections where that history exists:"), "",
             "| Source | Projections with a baseline | Source MAE | Naive MAE, same rows |", "|---|---|---|---|"]
     out += [f"| {LABELS.get(s, s)} | {n:,} | {fmt(sm)} | {fmt(nm)} |" for s, n, sm, nm, _ in naive]
 
@@ -199,42 +228,49 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
         SELECT COUNT(*), COUNT(DISTINCT (player_key, season, week)),
                AVG(ABS(actual_pts - projected_pts)) FILTER (WHERE projection_source = 'espn')
         FROM fct_projection_error
-        WHERE actual_pts IS NOT NULL AND projected_pts IS NOT NULL AND week <= {EARLY_WEEKS}
+        WHERE actual_pts IS NOT NULL AND projected_pts IS NOT NULL AND season = {season} AND week <= {EARLY_WEEKS}
     """).fetchone()
     e_dec, e_lo, e_hi = con.sql(f"""
         WITH g AS (
             SELECT league_key, snapshot_slot, SUM(recommended_pts) / NULLIF(SUM(hindsight_pts), 0) AS capture,
                    COUNT(*) AS n
             FROM fct_lineup_outcome
-            WHERE week <= {EARLY_WEEKS}
+            WHERE season = {season} AND week <= {EARLY_WEEKS}
                 AND recommended_pts IS NOT NULL AND platform_pts IS NOT NULL AND hindsight_pts IS NOT NULL
             GROUP BY ALL
         )
         SELECT SUM(n), MIN(capture), MAX(capture) FROM g
     """).fetchone()
-    out += [f"## Weeks 1-{EARLY_WEEKS} only (check against the 2026-10-11 snapshot)", "",
+    out += [f"## Weeks 1-{EARLY_WEEKS} of {season} only (compare with the 2026-10-11 snapshot's published numbers)", "",
             (f"{e_n} projections ({e_pw} player-weeks), ESPN MAE {fmt(e_espn)}, {e_dec} evaluable decisions, "
-            f"hindsight capture {e_lo:.0%} to {e_hi:.0%}."), ""]
+             f"hindsight capture {e_lo:.0%} to {e_hi:.0%}."), ""]
 
-    # Rebuild check: a second `dbt build` on the same data must reproduce these exactly. dim_league is left
-    # out: 4 rows of league config are too few to publish even a hash of.
-    out += ["## Rebuild check", "",
-            ("Row count and MD5 of each mart's rows (sorted text form; `dim_league` is league config and left "
-             "out). A rerun of `dbt build` on the same upstream data must reproduce every line."),
-            "", "| Mart | Rows | MD5 |", "|---|---|---|"]
-    for mart in MARTS:
+    out += ["## Mart row counts", "",
+            ("Compare after a rebuild. For a stricter local check, run with `--checksums` before and after a "
+             "second `dbt build`; checksums are printed, never committed, because they fingerprint private rows."),
+            "", "| Mart | Rows |", "|---|---|"]
+    out += [f"| {mart} | {con.sql(f'SELECT COUNT(*) FROM {mart}').fetchone()[0]:,} |" for mart in MARTS]
+    out.append("")
+    return out
+
+
+def checksums(con: duckdb.DuckDBPyConnection) -> list[str]:
+    """MD5 of each mart's rows in sorted text form, for comparing two builds locally. Never commit the output."""
+    lines = []
+    for mart in ["dim_league", *MARTS]:
         rows, digest = con.sql(f"""
             SELECT COUNT(*), md5(COALESCE(string_agg(t::VARCHAR, '|' ORDER BY t::VARCHAR), '')) FROM {mart} AS t
         """).fetchone()
-        out.append(f"| {mart} | {rows:,} | {digest[:16]} |")
-    out.append("")
-    return out
+        lines.append(f"{mart} {rows} {digest}")
+    return lines
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("warehouse", nargs="?", default=os.environ.get("FANTASY_WAREHOUSE_DB", "fantasy.duckdb"))
     ap.add_argument("--out", help="write the Markdown here instead of stdout")
+    ap.add_argument("--checksums", action="store_true",
+                    help="print a checksum per mart to stdout (local rebuild check; never commit it)")
     args = ap.parse_args()
     path = Path(args.warehouse)
     if not path.is_absolute():
@@ -243,6 +279,9 @@ def main() -> int:
         print(f"warehouse file not found: {path}", file=sys.stderr)
         return 1
     with duckdb.connect(str(path), read_only=True) as con:
+        if args.checksums:
+            print("\n".join(checksums(con)))
+            return 0
         text = "\n".join(render(con)).rstrip() + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8", newline="\n")
