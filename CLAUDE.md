@@ -2,7 +2,7 @@
 
 dbt-duckdb warehouse that reads the fantasy-football (football) pipeline's CSV outputs in place. README.md
 has the problem, layers, results and decisions; read it before changing models. Football only: fantasy
-basketball work lives in `C:\dev\fantasy-basketball`, with its own rules.
+basketball work lives in the sibling `fantasy-basketball` repo, with its own rules.
 
 ## Hard rules
 - **fantasy-football is read-only from here.** Never edit, commit, pull or fetch in it from a warehouse
@@ -22,6 +22,7 @@ basketball work lives in `C:\dev\fantasy-basketball`, with its own rules.
 - `uv run dbt source freshness`: not part of build. It measures the local fantasy-football checkout, so a
   stale result may mean "not pulled", not "pipeline down": check the upstream's latest commit first.
 - `uv run python scripts/profile_sources.py`: grain/enum profile before adding a model or test.
+- `uv run python scripts/readme_results.py --out docs/results.md`: the README's numbers, right after a build.
 - Read-only contract check without touching the warehouse: DESCRIBE each source in an in-memory DuckDB
   and diff against `contracts/source_columns.csv` plus each file's header (same logic as the macro).
 - Upstream location: `FANTASY_FOOTBALL_DIR` (default `../fantasy-football`); warehouse file:
@@ -41,8 +42,9 @@ basketball work lives in `C:\dev\fantasy-basketball`, with its own rules.
 
 ## README results
 The README's numbers are a dated snapshot ("data through week N, snapshot YYYY-MM-DD"). When new weeks
-land, re-run `dbt build`, re-query the marts, and update the numbers and the date together, never one
-without the other. Keep the sample-size caveats.
+land, re-run `dbt build`, then `uv run python scripts/readme_results.py --out docs/results.md`, and update
+the README's numbers and date from that file in the same commit, never one without the other. Keep the
+sample-size caveats. The results file holds aggregates only; never add league, player or ranking rows to it.
 
 ## Git
 Branch + PR for every change (even solo), plain title, what-and-why body, no Claude attribution.
@@ -52,5 +54,5 @@ Merge your own PRs right after opening them: `gh pr merge <n> --merge --delete-b
 failing checks or a merge conflict, stop and tell him instead.
 
 ## Windows notes
-Python can't open paths over 260 chars: keep scratch files at short paths (e.g. `D:\tools\...`) or pipe
+Python can't open paths over 260 chars: keep scratch files at short paths (a short folder near a drive root) or pipe
 scripts via `python - < file`. Write Python/SQL with the Write tool, not heredocs.
