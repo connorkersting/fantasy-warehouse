@@ -62,7 +62,7 @@ code expects. Schema contracts existed for only one of its sources.
 
 No data is committed here, so the build can't be rerun from this repo alone; the aggregates it produced are
 committed in [`docs/results.md`](docs/results.md). They come from `dbt build` on 2026-12-13 against the
-upstream repo as of its last commit (2026-11-25): **143 nodes, all pass**. As a consistency check, the same
+upstream repo as of its last commit (2026-11-25): **150 nodes, all pass**. As a consistency check, the same
 queries limited to weeks 1–4 match the earlier snapshot's (2026-10-11) published numbers: 553 projections (160
 player-weeks), ESPN MAE 5.59, 13 replayed decisions, 86–96% capture.
 
