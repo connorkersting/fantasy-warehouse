@@ -93,8 +93,8 @@ more than one league or slot). MAE is per projection:
 | Consensus | 430 | 5.83 | -0.53 |
 | CBS | 369 | 6.20 | -0.34 |
 
-CBS has no kicker or defense projections, the easiest positions to project, so that table flatters the other
-two. **Head-to-head**, on only the 367 projections all three sources made: ESPN **6.04**, Consensus 6.06,
+CBS has no kicker or defense projections, the positions with the smallest misses, so that table flatters the
+other two. **Head-to-head**, on only the 367 projections all three sources made: ESPN **6.04**, Consensus 6.06,
 CBS 6.17.
 
 **Against a naive baseline**: predict each player's points as his average in his earlier weeks of the same
@@ -114,9 +114,9 @@ ESPN is still the most accurate source overall and at WR and TE, and **CBS is st
 vs ESPN 7.09). At RB, where CBS led after 4 weeks, the three sources are now within 0.02 points. Every source
 over-projects on average (negative mean error). For *ranking* players (a separate set of sources: `blend` is
 a ranking source, not the consensus projection above), the blend led after 4 weeks, but over 10 weeks ESPN
-and ECR lead (mean Spearman rho 0.41 each, blend 0.39, CBS 0.36; each source has 184 league-slot-position-week rows, 61
-of them with a rho). The early lead didn't hold. The fifth ranking source the model allows, `fp`, has no
-rank-accuracy rows in these 10 weeks.
+and ECR lead (mean Spearman rho 0.41 each, blend 0.39, CBS 0.36; each source has 184
+league-slot-position-week rows, 61 of them with a rho). The early lead didn't hold. The fifth ranking source
+the model allows, `fp`, has no rank-accuracy rows in these 10 weeks.
 
 **Lineup advice vs the platform** (`fct_advice_by_league_season`): across 31 replayed decisions the
 recommended lineup tied the platform's default lineup 26 times, beat it twice and trailed 3 times. The wins
