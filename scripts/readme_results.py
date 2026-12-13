@@ -21,6 +21,8 @@ REPO = Path(__file__).resolve().parent.parent
 # Projection sources (fct_projection_error) and ranking sources (fct_source_rank_accuracy) are separate enums.
 LABELS = {"espn": "ESPN", "consensus": "Consensus", "cbs": "CBS"}
 EARLY_WEEKS = 4  # the 2026-10-11 snapshot covered weeks 1-4
+MARTS = ["dim_player", "fct_lineup_outcome", "fct_advice_by_league_season", "fct_projection_error",
+         "fct_projection_accuracy_by_source", "fct_source_rank_accuracy", "fct_fetch_health"]
 
 # Naive baseline: predict a player's points as his average actual points in earlier weeks of the same league
 # and season (actual points differ by league scoring, so the history is per league). Scored only on rows
@@ -202,6 +204,19 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
     out += [f"## Weeks 1-{EARLY_WEEKS} only (check against the 2026-10-11 snapshot)", "",
             (f"{e_n} projections ({e_pw} player-weeks), ESPN MAE {fmt(e_espn)}, {e_dec} evaluable decisions, "
             f"hindsight capture {e_lo:.0%} to {e_hi:.0%}."), ""]
+
+    # Rebuild check: a second `dbt build` on the same data must reproduce these exactly. dim_league is left
+    # out: 4 rows of league config are too few to publish even a hash of.
+    out += ["## Rebuild check", "",
+            ("Row count and MD5 of each mart's rows (sorted text form; `dim_league` is league config and left "
+             "out). A rerun of `dbt build` on the same upstream data must reproduce every line."),
+            "", "| Mart | Rows | MD5 |", "|---|---|---|"]
+    for mart in MARTS:
+        rows, digest = con.sql(f"""
+            SELECT COUNT(*), md5(COALESCE(string_agg(t::VARCHAR, '|' ORDER BY t::VARCHAR), '')) FROM {mart} AS t
+        """).fetchone()
+        out.append(f"| {mart} | {rows:,} | {digest[:16]} |")
+    out.append("")
     return out
 
 
