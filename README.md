@@ -1,5 +1,7 @@
 # fantasy-warehouse
 
+[![build](https://github.com/connorkersting/fantasy-warehouse/actions/workflows/build.yml/badge.svg)](https://github.com/connorkersting/fantasy-warehouse/actions/workflows/build.yml)
+
 A tested DuckDB + dbt warehouse over the outputs of a scheduled fantasy-football assistant, answering two
 questions the assistant's own reports can't: **which projection source is actually most accurate**, and
 **does the assistant's lineup advice beat the platform's default lineup**.
@@ -141,13 +143,22 @@ the projections rather than the optimizer.
 
 ## Run it
 
-The upstream fantasy-football repo is private (it holds league payloads and licensed rankings), so the build
-only runs on my machine. What's here to read is the models, tests, contracts and macros. With access, it needs
-[uv](https://docs.astral.sh/uv/) and a checkout of fantasy-football next to this repo (or set
-`FANTASY_FOOTBALL_DIR`).
+The upstream fantasy-football repo is private (it holds league payloads and licensed rankings), so the real
+build only runs on my machine. Anyone can run the same models and tests against a few dozen invented rows in
+`fixtures/`, laid out like the upstream and typed to match the pinned contract. CI does exactly that on every
+pull request: it shows the build and its tests run, not the results above. It needs
+[uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync
+FANTASY_FOOTBALL_DIR=fixtures/fantasy-football FANTASY_LEAGUE_KEY_MAP=fixtures/league_keys.csv \
+  FANTASY_WAREHOUSE_DB=ci.duckdb uv run dbt build   # fixture build, as in CI
+```
+
+With access to the upstream, put a checkout of fantasy-football next to this repo (or set
+`FANTASY_FOOTBALL_DIR`):
+
+```bash
 uv run dbt build                  # seeds, sources tests, models, contracts, reconciliation
 uv run dbt source freshness       # health-log freshness
 uv run python scripts/profile_sources.py    # grain and enum profile of the sources
