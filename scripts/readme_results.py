@@ -15,6 +15,11 @@ REPO = Path(__file__).resolve().parent.parent
 LABELS = {"espn": "ESPN", "consensus": "Consensus blend", "cbs": "CBS"}
 
 
+def fmt(x: float | None) -> str:
+    """Two decimals, or n/a for a NULL aggregate (for example a source whose every rho is missing)."""
+    return "n/a" if x is None else f"{x:.2f}"
+
+
 def main() -> int:
     path = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("FANTASY_WAREHOUSE_DB", REPO / "fantasy.duckdb"))
     if not path.is_absolute():
@@ -24,11 +29,11 @@ def main() -> int:
         return 1
     con = duckdb.connect(str(path), read_only=True)
 
-    max_week = con.sql("SELECT MAX(season), MAX(week) FROM fct_lineup_outcome").fetchone()
-    if max_week[1] is None:
+    latest = con.sql("SELECT season, week FROM fct_lineup_outcome ORDER BY season DESC, week DESC LIMIT 1").fetchone()
+    if latest is None:
         print("fct_lineup_outcome is empty: run `uv run dbt build` first", file=sys.stderr)
         return 1
-    print(f"Data through week {max_week[1]} of {max_week[0]}.\n")
+    print(f"Data through week {latest[1]} of {latest[0]}.\n")
 
     by_source = con.sql("""
         SELECT
@@ -45,7 +50,7 @@ def main() -> int:
     print("| Source | Projections | MAE (pts) | Mean error (pts) |")
     print("|---|---|---|---|")
     for source, n, mae, mean_error in by_source:
-        print(f"| {LABELS.get(source, source)} | {n} | {mae:.2f} | {mean_error:.2f} |")
+        print(f"| {LABELS.get(source, source)} | {n} | {fmt(mae)} | {fmt(mean_error)} |")
 
     best = con.sql("""
         SELECT position, projection_source, n_projections, mae_pts
@@ -54,7 +59,7 @@ def main() -> int:
         ORDER BY position
     """).fetchall()
     print("\nBest source by position (lowest MAE): "
-          + ", ".join(f"{pos} {LABELS.get(src, src)} ({mae:.2f}, n={n})" for pos, src, n, mae in best) + ".")
+          + ", ".join(f"{pos} {LABELS.get(src, src)} ({fmt(mae)}, n={n})" for pos, src, n, mae in best) + ".")
 
     ranks = con.sql("""
         SELECT projection_source, AVG(spearman_rho) AS rho, COUNT(spearman_rho) AS n
@@ -63,7 +68,7 @@ def main() -> int:
         ORDER BY rho DESC
     """).fetchall()
     print("\nRanking accuracy (mean Spearman rho, position-weeks with a rho): "
-          + ", ".join(f"{src} {rho:.2f} (n={n})" for src, rho, n in ranks) + ".")
+          + ", ".join(f"{src} {fmt(rho)} (n={n})" for src, rho, n in ranks) + ".")
 
     advice = con.sql("""
         SELECT
