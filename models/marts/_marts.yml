@@ -194,7 +194,21 @@ models:
           arguments: {combination_of_columns: [run_id, source_name, league_key, scoring_period]}
     columns:
       - {name: run_id, data_type: varchar, tests: [not_null]}
-      - {name: source_name, data_type: varchar, tests: [not_null]}
+      - name: source_name
+        data_type: varchar
+        description: >
+          The upstream fetch that ran. A new fetch upstream fails this test on purpose: look, then add it deliberately in its own commit.
+        tests:
+          - not_null
+          - accepted_values:
+              name: accepted_values_fct_fetch_health_source_name
+              arguments:
+                values: [cbs_coverage, cbs_projections, cbs_projections_keys, espn_free_agents, espn_league,
+                         espn_transactions, fp_exports, fp_rankings, fp_rankings_keys, my_team,
+                         nflverse_depth_charts, nflverse_injuries, nflverse_playerids, nflverse_rosters,
+                         nflverse_schedule, player_pool, projections, projections_keys, ros_reconciliation,
+                         roster_projections, rotowire_rss, second_opinion, sleeper_free_agents, sleeper_league,
+                         sleeper_players, sleeper_trending, slot_window]
       - name: league_key
         data_type: varchar
         tests:

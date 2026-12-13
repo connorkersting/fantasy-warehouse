@@ -4,10 +4,27 @@ A tested DuckDB + dbt warehouse over the outputs of a scheduled fantasy-football
 questions the assistant's own reports can't: **which projection source is actually most accurate**, and
 **does the assistant's lineup advice beat the platform's default lineup**.
 
+## Answer (data through week 10 of 2026)
+
+- **Most accurate projections: ESPN, but only just.** Scored on the same 367 projections, ESPN misses by
+  6.04 points on average, the consensus by 6.06 and CBS by 6.17. All three beat a naive guess (the player's
+  own average so far) by about a point, roughly 14%, so the source matters far less than using one.
+- **The lineup advice showed no edge.** Over 31 weekly decisions it matched the platform's default lineup 26
+  times, beat it twice and lost three times, for a net -9.3 points. It captured 88.5% of the points the best
+  possible lineup would have scored; the platform's default captured 88.8%. That is a small sample, not proof
+  that no edge exists.
+- **Terms.** *MAE* (mean absolute error): the average size of a miss in fantasy points, ignoring direction.
+  *Spearman rho*: how well a source's ordering of players matches the order they actually finished in, from
+  -1 to 1 (1 = perfect, 0 = no relation). *Hindsight capture*: points the chosen lineup scored divided by the
+  points of the best lineup picked after the games.
+
+Every result number in this README is in [`docs/results.md`](docs/results.md), written by
+`scripts/readme_results.py` from the build (aggregates only).
+
 ## Problem
 
 The upstream project (fantasy-football, a private R pipeline on a GitHub Actions schedule, 3 active leagues
-plus one that disbanded, ~11 runs a week) writes its results as hundreds of CSV and JSON files: decision snapshots, replayed lineups scored after
+plus one that disbanded, about 18 runs a week across 11 run slots) writes its results as hundreds of CSV and JSON files: decision snapshots, replayed lineups scored after
 the games, projection errors, rank accuracy, and a fetch health log. Each run overwrites `latest.*` files, so
 there was no queryable history, no cross-week accuracy view, and no check that the files keep the shape the
 code expects. Schema contracts existed for only one of its sources.
@@ -41,13 +58,16 @@ code expects. Schema contracts existed for only one of its sources.
     `dbt source freshness` separately: `dbt build` doesn't run it.
 - **Idempotent:** marts are full rebuilds; the only incremental model has a real `unique_key`.
 
-## Results (data through week 4 of 2026, snapshot 2026-10-11)
+## Results (data through week 10 of 2026, snapshot 2026-12-13)
 
-No data is committed here, so these numbers can't be reproduced from this repo alone. On 2026-10-15 I rebuilt
-the warehouse against the upstream repo as it stood at the snapshot: `dbt build` passed 137 of 137 nodes, and
-the accuracy table, the 13 replayed decisions and the 86-96% capture range below came out identical.
+No data is committed here, so the build can't be rerun from this repo alone; the aggregates it produced are
+committed in [`docs/results.md`](docs/results.md). They come from `dbt build` on 2026-12-13 against the
+upstream repo as of its last commit (2026-11-25): **143 nodes, all pass**. As a consistency check, the same
+queries limited to weeks 1–4 match the earlier snapshot's (2026-10-11) published numbers: 553 projections (160
+player-weeks), ESPN MAE 5.59, 13 replayed decisions, 86–96% capture.
 
-`dbt build` on the 2026-10-11 snapshot: **137 nodes, all pass**. Rerun on the same data: byte-identical marts.
+A second `dbt build` on the same data reproduced every mart's row count (listed in `docs/results.md`) and
+checksum (`readme_results.py --checksums`, kept local because a hash fingerprints private rows).
 
 **Guard rails, tested by breaking a copy of the data on purpose:**
 - A new column in the health log failed that source's contract
@@ -63,30 +83,57 @@ An adversarial review (OpenAI Codex) of the first version found that a single co
 parents didn't block each source's descendants; reproduced, then fixed with per-source tests. The review's
 10 findings and their fixes are listed in the "Fix adversarial-review findings" commit message.
 
-**Projection accuracy** (`fct_projection_accuracy_by_source`, 553 player-weeks with finished games):
+**Projection accuracy** (`fct_projection_accuracy_by_source`): 1,227 projections with a finished game, up
+to three sources for each of 430 league x slot x player-weeks (359 distinct player-weeks; a player can be in
+more than one league or slot). MAE is per projection:
 
 | Source | Projections | MAE (pts) | Mean error (pts) |
 |---|---|---|---|
-| ESPN | 192 | **5.59** | -0.61 |
-| Consensus blend | 193 | 5.69 | -0.71 |
-| CBS | 168 | 6.02 | -0.66 |
+| ESPN | 428 | **5.79** | -0.54 |
+| Consensus | 430 | 5.83 | -0.53 |
+| CBS | 369 | 6.20 | -0.34 |
 
-ESPN is the most accurate source overall and at WR and TE, but **CBS is best at QB and RB** (QB MAE 7.58 vs
-ESPN 8.23). Every source over-projects on average (negative mean error). For *ranking* players, the blend
-is best (mean Spearman rho 0.58, vs ECR 0.54, ESPN 0.53 and CBS 0.49; 26 position-weeks each).
+CBS has no kicker or defense projections, the positions with the smallest misses, so that table flatters the
+other two. **Head-to-head**, on only the 367 projections all three sources made: ESPN **6.04**, Consensus 6.06,
+CBS 6.17.
 
-**Lineup advice vs the platform** (`fct_advice_by_league_season`): across 13 replayed decisions the
-recommended lineup **never beat** the platform's default lineup. It tied in 11 and trailed in 2
-(-19.4 pts in one league over 3 early-slot weeks, -10.5 in one week of a disbanded league). It captured 86–96%
-of the hindsight-optimal points. That's a useful negative result: so far the advice adds no measurable edge
-over the platform default, which points work at the projections rather than the optimizer.
+**Against a naive baseline**: predict each player's points as his average in his earlier weeks of the same
+league and season that appear in this data. Scored on the projections where that history exists, each source
+on exactly the same rows:
 
-**Pipeline health** (`fct_fetch_health`, 2,865 fetches): 92.3% green, 7.6% yellow, 1 red.
+| Source | Projections with a baseline | Source MAE | Naive MAE |
+|---|---|---|---|
+| ESPN | 325 | **5.92** | 6.92 |
+| Consensus | 327 | 5.96 | 6.94 |
+| CBS | 290 | 6.30 | 7.32 |
+
+Every source beats the naive guess by about a point (roughly 14%), so the projections carry real
+information, but the gap between sources (0.13 points head-to-head) is small next to that.
+
+ESPN is still the most accurate source overall and at WR and TE, and **CBS is still best at QB** (MAE 6.86
+vs ESPN 7.09). At RB, where CBS led after 4 weeks, the three sources are now within 0.02 points. Every source
+over-projects on average (negative mean error). For *ranking* players (a separate set of sources: `blend` is
+a ranking source, not the consensus projection above), the blend led after 4 weeks, but over 10 weeks ESPN
+and ECR lead (mean Spearman rho 0.41 each, blend 0.39, CBS 0.36; each source has 184
+league-slot-position-week rows, 61 of them with a rho). The early lead didn't hold. The fifth ranking source
+the model allows, `fp`, has no rank-accuracy rows in these 10 weeks.
+
+**Lineup advice vs the platform** (`fct_advice_by_league_season`): across 31 replayed decisions the
+recommended lineup tied the platform's default lineup 26 times, beat it twice and trailed 3 times. The wins
+were both in one league (+32.7 pts over 9 early-slot weeks). The losses were in another league (-31.5 over 9
+early-slot weeks) and in one week of a disbanded league (-10.5). Net: -9.3 pts. Pooled, it captured 88.5% of
+the hindsight-optimal points against the platform's 88.8% (86–96% across the 7 league and slot groups). Still
+a useful negative result: the advice adds no measurable edge over the platform default, which points work at
+the projections rather than the optimizer.
+
+**Pipeline health** (`fct_fetch_health`, 6,708 fetches in 201 runs, 2026-09-09 to 2026-11-25): 89.0% green,
+10.9% yellow, 1 red.
 
 ## Limits
 
-- Small samples: 4 weeks, 13 lineup decisions, 12–73 projections per position. Treat the accuracy ranking as
-  provisional, especially at QB, K and DST.
+- Small samples: 10 weeks, 31 lineup decisions, 29–158 projections per source and position. Treat the
+  accuracy ranking as provisional, especially at QB, K and DST, and note that the ranking leader already
+  changed once between week 4 and week 10.
 - `.json.gz` and `.rds` caches (league payloads, nflverse tables) aren't modeled yet; this version covers
   the CSV outputs.
 - Upstream types are auto-detected by DuckDB. If a column is all-missing in a future week, its detected type
@@ -105,6 +152,7 @@ uv run dbt build                  # seeds, sources tests, models, contracts, rec
 uv run dbt source freshness       # health-log freshness
 uv run python scripts/profile_sources.py    # grain and enum profile of the sources
 uv run python scripts/pin_source_schema.py  # re-pin the source contract (deliberately, after review)
+uv run python scripts/readme_results.py --out docs/results.md  # this README's numbers, after a build
 ```
 
 The warehouse file is `fantasy.duckdb` (git-ignored; override with `FANTASY_WAREHOUSE_DB`). The build also
