@@ -2,7 +2,7 @@
 
 Generated 2026-12-13 by `scripts/readme_results.py` from the built warehouse. Aggregates only: no league, player or ranking rows.
 
-Build: `dbt build` finished 2026-12-13T07:49:51Z, 143 nodes (pass 128, success 15).
+Build: `dbt build` finished 2026-12-13T08:11:04Z, 150 nodes (pass 135, success 15).
 
 ## Projection accuracy
 

@@ -3,11 +3,18 @@ WITH source AS (
     SELECT * FROM {{ source('fantasy_football', 'replay_lineups') }}
 ),
 
+league_keys AS (
+    SELECT
+        upstream_key,
+        league_key,
+    FROM {{ source('warehouse_local', 'league_key_map') }}
+),
+
 renamed AS (
     SELECT
         CAST(season AS INTEGER) AS season,
         CAST(week AS INTEGER) AS week,
-        league AS league_key,
+        lk.league_key,
         slot AS snapshot_slot,
         CAST(recommended_pts AS DOUBLE) AS recommended_pts,
         CAST(platform_pts AS DOUBLE) AS platform_pts,
@@ -19,7 +26,9 @@ renamed AS (
         CAST(n_missing AS INTEGER) AS n_missing,
         CAST(n_platform_missing AS INTEGER) AS n_platform_missing,
         CAST(n_illegal AS INTEGER) AS n_illegal,
-    FROM source
+    FROM source AS s
+    LEFT JOIN league_keys AS lk
+        ON s.league = lk.upstream_key
 )
 
 SELECT * FROM renamed

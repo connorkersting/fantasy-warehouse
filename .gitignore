@@ -9,3 +9,4 @@ logs/
 .env.*
 !.env.example
 .user.yml
+*.local.csv

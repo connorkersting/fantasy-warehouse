@@ -1,5 +1,5 @@
 league_key,league_name,platform,is_enabled
-bones,League A,espn,true
-msbai,League B,espn,true
-vols,League C,espn,true
-sleeper,League D,sleeper,false
+league_a,League A,espn,true
+league_b,League B,espn,true
+league_c,League C,espn,true
+league_d,League D,sleeper,false

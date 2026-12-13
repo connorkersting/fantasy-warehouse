@@ -62,7 +62,7 @@ code expects. Schema contracts existed for only one of its sources.
 
 No data is committed here, so the build can't be rerun from this repo alone; the aggregates it produced are
 committed in [`docs/results.md`](docs/results.md). They come from `dbt build` on 2026-12-13 against the
-upstream repo as of its last commit (2026-11-25): **143 nodes, all pass**. As a consistency check, the same
+upstream repo as of its last commit (2026-11-25): **150 nodes, all pass**. As a consistency check, the same
 queries limited to weeks 1–4 match the earlier snapshot's (2026-10-11) published numbers: 553 projections (160
 player-weeks), ESPN MAE 5.59, 13 replayed decisions, 86–96% capture.
 
@@ -155,7 +155,9 @@ uv run python scripts/pin_source_schema.py  # re-pin the source contract (delibe
 uv run python scripts/readme_results.py --out docs/results.md  # this README's numbers, after a build
 ```
 
-The warehouse file is `fantasy.duckdb` (git-ignored; override with `FANTASY_WAREHOUSE_DB`).
+The warehouse file is `fantasy.duckdb` (git-ignored; override with `FANTASY_WAREHOUSE_DB`). The build also
+needs `league_keys.local.csv` (git-ignored; override with `FANTASY_LEAGUE_KEY_MAP`), which maps each upstream
+league key to a neutral key; `league_keys.example.csv` shows the shape.
 
 ## Decisions
 
@@ -171,6 +173,11 @@ The warehouse file is `fantasy.duckdb` (git-ignored; override with `FANTASY_WARE
 - **Ranking and projection sources are separate enums** (`espn, cbs, blend, ecr, fp` vs
   `espn, cbs, consensus`). The accepted-values test caught that on the first build.
 - **DuckDB pinned below 2.0** until dbt-duckdb supports it.
+- **Neutral league keys, with the map kept off GitHub.** The upstream league keys hint at the real league
+  names, so staging maps them to `league_a`.. through a local, git-ignored CSV read like any other source.
+  A key missing from the map arrives as NULL and fails `not_null`; a duplicated map row fails `unique` and
+  skips everything downstream, so nothing fans out. Keeping the map in the seed would have published the
+  upstream keys anyway. Older commits still hold them; rewriting public history was not worth a force-push.
 
 ## Who built what
 
