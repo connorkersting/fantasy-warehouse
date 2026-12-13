@@ -1,0 +1,7 @@
+run_id,slot,ts_utc,source,league_key,ok,http_status,content_type,rows,rows_prev,row_delta_pct,schema_ok,level,upstream_ts,age_hours,elapsed_s,message,session_hash
+run-0001,daily,2026-09-10 12:00:00+00,espn_league,fixture_one,TRUE,200,application/json,14,14,0.0,TRUE,green,2026-09-10 11:00:00,1.0,0.75,fabricated fixture row,fixturehash01
+run-0001,daily,2026-09-10 12:00:05+00,espn_league,fixture_two,TRUE,200,application/json,14,13,7.5,TRUE,yellow,2026-09-10 10:30:00,1.5,0.5,fabricated fixture row,fixturehash01
+run-0001,daily,2026-09-10 12:00:10+00,fp_rankings,NA,TRUE,200,text/csv,300,300,0.0,TRUE,green,2026-09-10 06:00:00,6.0,1.25,fabricated fixture row,NA
+run-0002,startsit,2026-09-12 15:00:00+00,espn_league,fixture_one,FALSE,503,NA,NA,14,NA,FALSE,red,NA,NA,30.0,fabricated fixture row,fixturehash02
+run-0001,daily,2026-09-10 12:00:15+00,espn_transactions,fixture_one,TRUE,200,application/json,3,2,50.0,TRUE,green,2026-09-10 11:00:00,1.0,0.5,scoring period 1: fabricated fixture row,fixturehash01
+run-0002,startsit,2026-09-12 15:00:10+00,espn_transactions,fixture_two,TRUE,200,application/json,0,0,0.0,TRUE,green,NA,NA,0.25,"no NFL week to ask for, so no bids this run",fixturehash02
