@@ -55,7 +55,7 @@ SELECT
     AVG(ABS(s.actual_pts - n.naive_pts)) AS naive_mae,
     (SELECT MAX(n_actuals) FROM player_week) AS max_actuals_per_player_week,
 FROM scoreable AS s
-JOIN naive AS n USING (league_key, season, week, player_key)
+INNER JOIN naive AS n USING (league_key, season, week, player_key)
 GROUP BY s.projection_source
 ORDER BY source_mae
 """
@@ -76,7 +76,7 @@ all_sources AS (
 )
 SELECT s.projection_source, COUNT(*) AS n, AVG(ABS(s.actual_pts - s.projected_pts)) AS mae
 FROM scoreable AS s
-JOIN all_sources USING (league_key, season, week, snapshot_slot, player_key)
+INNER JOIN all_sources USING (league_key, season, week, snapshot_slot, player_key)
 GROUP BY s.projection_source
 ORDER BY mae
 """
@@ -202,7 +202,7 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
     moved = con.sql("""
         SELECT a.snapshot_slot, a.n_weeks_evaluable, a.total_vs_platform_pts, l.is_enabled
         FROM fct_advice_by_league_season AS a
-        JOIN dim_league AS l USING (league_key)
+        INNER JOIN dim_league AS l USING (league_key)
         WHERE a.total_vs_platform_pts <> 0
         ORDER BY a.total_vs_platform_pts DESC
     """).fetchall()
