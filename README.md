@@ -6,12 +6,13 @@ questions the assistant's own reports can't: **which projection source is actual
 
 ## Answer (data through week 10 of 2026)
 
-- **Most accurate projections: ESPN, narrowly.** It misses by 5.79 points per player per week on average,
-  against 5.83 for the consensus and 6.20 for CBS. All three beat a naive guess (the player's own average so
-  far) by about a point, roughly 14%.
-- **The lineup advice adds no edge.** Over 31 weekly decisions it matched the platform's default lineup 26
+- **Most accurate projections: ESPN, but only just.** Scored on the same 367 projections, ESPN misses by
+  6.04 points on average, the consensus by 6.06 and CBS by 6.17. All three beat a naive guess (the player's
+  own average so far) by about a point, roughly 14%, so the source matters far less than using one.
+- **The lineup advice showed no edge.** Over 31 weekly decisions it matched the platform's default lineup 26
   times, beat it twice and lost three times, for a net -9.3 points. It captured 88.5% of the points the best
-  possible lineup would have scored; the platform's default captured 88.8%.
+  possible lineup would have scored; the platform's default captured 88.8%. That is a small sample, not proof
+  that no edge exists.
 - **Terms.** *MAE* (mean absolute error): the average size of a miss in fantasy points, ignoring direction.
   *Spearman rho*: how well a source's ordering of players matches the order they actually finished in, from
   -1 to 1 (1 = perfect, 0 = no relation). *Hindsight capture*: points the chosen lineup scored divided by the
@@ -62,11 +63,11 @@ code expects. Schema contracts existed for only one of its sources.
 No data is committed here, so the build can't be rerun from this repo alone; the aggregates it produced are
 committed in [`docs/results.md`](docs/results.md). They come from `dbt build` on 2026-12-13 against the
 upstream repo as of its last commit (2026-11-25): **143 nodes, all pass**. As a consistency check, the same
-queries limited to weeks 1–4 reproduce the earlier snapshot (2026-10-11) exactly: 553 projections (160
+queries limited to weeks 1–4 match the earlier snapshot's (2026-10-11) published numbers: 553 projections (160
 player-weeks), ESPN MAE 5.59, 13 replayed decisions, 86–96% capture.
 
-A second `dbt build` on the same data reproduced every mart's row count and checksum (the "Rebuild check"
-table in `docs/results.md`).
+A second `dbt build` on the same data reproduced every mart's row count (listed in `docs/results.md`) and
+checksum (`readme_results.py --checksums`, kept local because a hash fingerprints private rows).
 
 **Guard rails, tested by breaking a copy of the data on purpose:**
 - A new column in the health log failed that source's contract
@@ -83,7 +84,8 @@ parents didn't block each source's descendants; reproduced, then fixed with per-
 10 findings and their fixes are listed in the "Fix adversarial-review findings" commit message.
 
 **Projection accuracy** (`fct_projection_accuracy_by_source`): 1,227 projections with a finished game, up
-to three sources for each of 359 player-weeks:
+to three sources for each of 430 league x slot x player-weeks (359 distinct player-weeks; a player can be in
+more than one league or slot). MAE is per projection:
 
 | Source | Projections | MAE (pts) | Mean error (pts) |
 |---|---|---|---|
@@ -91,8 +93,13 @@ to three sources for each of 359 player-weeks:
 | Consensus | 430 | 5.83 | -0.53 |
 | CBS | 369 | 6.20 | -0.34 |
 
+CBS has no kicker or defense projections, the easiest positions to project, so that table flatters the other
+two. **Head-to-head**, on only the 367 projections all three sources made: ESPN **6.04**, Consensus 6.06,
+CBS 6.17.
+
 **Against a naive baseline**: predict each player's points as his average in his earlier weeks of the same
-league and season. Scored on the projections where that history exists, each source on exactly the same rows:
+league and season that appear in this data. Scored on the projections where that history exists, each source
+on exactly the same rows:
 
 | Source | Projections with a baseline | Source MAE | Naive MAE |
 |---|---|---|---|
@@ -101,7 +108,7 @@ league and season. Scored on the projections where that history exists, each sou
 | CBS | 290 | 6.30 | 7.32 |
 
 Every source beats the naive guess by about a point (roughly 14%), so the projections carry real
-information, but the gap between sources (0.4 points at most) is small next to that.
+information, but the gap between sources (0.13 points head-to-head) is small next to that.
 
 ESPN is still the most accurate source overall and at WR and TE, and **CBS is still best at QB** (MAE 6.86
 vs ESPN 7.09). At RB, where CBS led after 4 weeks, the three sources are now within 0.02 points. Every source

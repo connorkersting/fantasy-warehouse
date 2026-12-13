@@ -2,11 +2,11 @@
 
 Generated 2026-12-13 by `scripts/readme_results.py` from the built warehouse. Aggregates only: no league, player or ranking rows.
 
-Build: `dbt build` finished 2026-12-13T07:43:32Z, 143 nodes (pass 128, success 15).
+Build: `dbt build` finished 2026-12-13T07:49:51Z, 143 nodes (pass 128, success 15).
 
 ## Projection accuracy
 
-`fct_projection_accuracy_by_source`: 1,227 projections with a finished game, from up to three sources each, covering 359 distinct player-weeks (430 league x slot x player-weeks).
+`fct_projection_accuracy_by_source`: 1,227 projections with a finished game, up to three sources for each of 430 league x slot x player-weeks (359 distinct player-weeks: a player can appear in more than one league or slot). MAE is per projection. Sources cover different rows (CBS has no K or DST), so this table is not a head-to-head; the next one is.
 
 | Source | Projections | MAE (pts) | Mean error (pts) |
 |---|---|---|---|
@@ -14,7 +14,15 @@ Build: `dbt build` finished 2026-12-13T07:43:32Z, 143 nodes (pass 128, success 1
 | Consensus | 430 | 5.83 | -0.53 |
 | CBS | 369 | 6.20 | -0.34 |
 
-Naive baseline (the player's average actual points in earlier weeks of the same league and season), on the projections where that history exists:
+Head-to-head: only the league x slot x player-weeks that all three sources projected, so every source is scored on the same rows:
+
+| Source | Projections | MAE (pts) |
+|---|---|---|
+| ESPN | 367 | 6.04 |
+| Consensus | 367 | 6.06 |
+| CBS | 367 | 6.17 |
+
+Naive baseline (the player's average actual points in his earlier weeks of the same league and season that appear in this data), on the projections where that history exists:
 
 | Source | Projections with a baseline | Source MAE | Naive MAE, same rows |
 |---|---|---|---|
@@ -58,13 +66,13 @@ Groups with a non-zero net (league x slot, league not named): early slot, 9 week
 
 `fct_fetch_health`: 6,708 fetches in 201 runs, 2026-09-09 to 2026-11-25 (about 18 runs a week across 11 run slots). 89.0% green (5,973), 10.9% yellow (734), 0.0% red (1).
 
-## Weeks 1-4 only (check against the 2026-10-11 snapshot)
+## Weeks 1-4 of 2026 only (compare with the 2026-10-11 snapshot's published numbers)
 
 553 projections (160 player-weeks), ESPN MAE 5.59, 13 evaluable decisions, hindsight capture 86% to 96%.
 
-## Rebuild check
+## Mart row counts
 
-Row count of each mart. A rerun of `dbt build` on the same upstream data must reproduce every line; checksums are compared locally and never committed, because they fingerprint private rows.
+Compare after a rebuild. For a stricter local check, run with `--checksums` before and after a second `dbt build`; checksums are printed, never committed, because they fingerprint private rows.
 
 | Mart | Rows |
 |---|---|
