@@ -8,16 +8,21 @@ import duckdb
 root = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("FANTASY_FOOTBALL_DIR", "../fantasy-football")).resolve().as_posix().replace("'", "''")  # escape for SQL
 con = duckdb.connect()
 
+HEALTH_PERIOD = ("CASE WHEN source = 'espn_transactions' "
+                 "THEN TRY_CAST(regexp_extract(message, '^scoring period ([0-9]+):', 1) AS INTEGER) END")
+
 SOURCES = {
     "lineups": (f"{root}/state/replay/*/w*_lineups.csv", "season, week, league, slot"),
     "proj_error": (f"{root}/state/replay/*/w*_proj_error.csv", "season, week, league, slot, player_key, source"),
     "rank_accuracy": (f"{root}/state/replay/*/w*_rank_accuracy.csv", "season, week, league, slot, pos, source"),
-    "health": (f"{root}/state/health/health_log.csv", "run_id, source, league_key"),
+    # Same scoring-period expression as the source grain test in models/staging/_sources.yml.
+    "health": (f"{root}/state/health/health_log.csv", "run_id, source, league_key, " + HEALTH_PERIOD),
 }
 for name, (glob, grain) in SOURCES.items():
     rel = f"read_csv('{glob}', header=true, nullstr='NA', union_by_name=true)"
     total, distinct = con.sql(f"select count(*), count(distinct ({grain})) from {rel}").fetchone()
-    print(f"{name:14s} rows={total:6d} distinct({grain})={distinct}{'  <-- NOT UNIQUE' if total != distinct else ''}")
+    label = grain.replace(HEALTH_PERIOD, "scoring_period")
+    print(f"{name:14s} rows={total:6d} distinct({label})={distinct}{'  <-- NOT UNIQUE' if total != distinct else ''}")
 
 roster = (f"read_csv('{root}/state/snapshots/*/*/*/*/roster.csv', header=true, nullstr='NA', "
           "filename=true, union_by_name=true)")
