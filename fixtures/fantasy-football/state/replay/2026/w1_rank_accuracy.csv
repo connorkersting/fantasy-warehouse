@@ -1,0 +1,6 @@
+season,week,league,slot,pos,source,rho,n
+2026,1,fixture_one,startsit,QB,espn,0.55,12
+2026,1,fixture_one,startsit,QB,cbs,0.5,12
+2026,1,fixture_one,startsit,QB,blend,0.6,12
+2026,1,fixture_one,startsit,QB,ecr,0.52,12
+2026,1,fixture_one,startsit,QB,fp,NA,2

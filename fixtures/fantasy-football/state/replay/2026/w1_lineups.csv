@@ -1,0 +1,4 @@
+season,week,league,slot,recommended_pts,platform_pts,hindsight_pts,baseline_pts,points_left_on_bench,vs_platform,baseline_gap,n_missing,n_platform_missing,n_illegal
+2026,1,fixture_one,startsit,110.5,112.25,125.75,105.5,15.25,-1.75,5.0,0,0,0
+2026,1,fixture_two,startsit,98.25,98.25,110.5,95.0,12.25,0.0,3.25,0,0,0
+2026,1,fixture_one,early,108.75,NA,125.75,105.5,17.0,NA,3.25,0,1,0

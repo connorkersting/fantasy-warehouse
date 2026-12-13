@@ -1,0 +1,6 @@
+season,week,league,slot,player_key,pos,source,proj,actual,error,n_missing,n_no_actual
+2026,2,fixture_one,startsit,gsis:00-0000001,QB,espn,21.0,18.5,-2.5,0,0
+2026,2,fixture_one,startsit,gsis:00-0000001,QB,consensus,20.25,18.5,-1.75,0,0
+2026,2,fixture_two,startsit,sleeper:3000003,WR,cbs,12.5,15.75,3.25,0,0
+2026,2,fixture_two,startsit,name:fixture-flex,WR,cbs,9.25,11.0,1.75,0,0
+2026,2,fixture_two,startsit,dst:AAA,DST,consensus,6.5,9.0,2.5,0,0

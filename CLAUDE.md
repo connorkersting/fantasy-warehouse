@@ -13,12 +13,18 @@ basketball work lives in the sibling `fantasy-basketball` repo, with its own rul
 - **Never re-pin the source contract to make a test pass.** A `matches_source_contract` failure means
   look first: read the failing row (source, file, column, expected, arrived), inspect the upstream change,
   tell Connor, and only then run `scripts/pin_source_schema.py` deliberately, in its own commit that says why.
+- **Fixtures are invented, row by row.** `fixtures/` feeds the CI build and is public: never copy an
+  upstream row, a real league key or name, or a real projection into it. League keys there are
+  `fixture_one`/`fixture_two`, mapped by `fixtures/league_keys.csv`. After a deliberate re-pin, update the
+  fixtures to the new contract in the same PR, or CI fails on the contract test.
 - `fantasy.duckdb` is git-ignored and holds the reconciliation history (`audit_reconciliation`,
   `full_refresh: false`). Don't delete it or drop that table without asking.
 
 ## Commands (run from the repo root; uv manages .venv)
 - `uv run dbt build`: the full gate. The reconciliation test only passes inside `dbt build` (it needs
   rows from the current invocation), so a standalone `dbt test` on it fails by design.
+- Fixture build (what CI runs; writes `ci.duckdb`, never `fantasy.duckdb`):
+  `FANTASY_FOOTBALL_DIR=fixtures/fantasy-football FANTASY_LEAGUE_KEY_MAP=fixtures/league_keys.csv FANTASY_WAREHOUSE_DB=ci.duckdb uv run dbt build`.
 - `uv run dbt source freshness`: not part of build. It measures the local fantasy-football checkout, so a
   stale result may mean "not pulled", not "pipeline down": check the upstream's latest commit first.
 - `uv run python scripts/profile_sources.py`: grain/enum profile before adding a model or test.

@@ -1,0 +1,3 @@
+player_key,player_name,pos,pro_team,current_slot,proj,proj_ros,p_play,status,exp,kickoff,proj_cbs,proj_espn,ecr_rank,ecr_std
+sleeper:3000003,Fixture Receiver,WR,DDD,WR,12.5,160.75,0.85,ACTIVE,10.75,2026-09-20 20:25:00,12.5,11.75,22,4.5
+dst:AAA,AAA Defense,DST,AAA,DST,6.5,90.0,1.0,ACTIVE,6.5,2026-09-20 17:00:00,6.25,6.75,9,2.0
