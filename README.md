@@ -193,7 +193,4 @@ league key to a neutral key; `league_keys.example.csv` shows the shape.
 ## Who built what
 
 Claude Code wrote the models, macros, tests and scripts on 2026-10-11, and Codex reviewed that first version.
-I didn't hand-write the SQL. My part was the two questions and the rules the build has to enforce, which come
-from data-quality standards I wrote for all my projects: a declared grain on every model, a pinned source
-contract that fails loudly on drift, and reconciliation logged on every run. `CLAUDE.md` holds the standing
-instructions the agent works under.
+`CLAUDE.md` holds the standing instructions the agent works under.
