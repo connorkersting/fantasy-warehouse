@@ -109,7 +109,6 @@ and a mart contract.
 
 ## Left out of this fix, done since
 
-- `README.md` results: the `fct_fetch_health` count was refreshed in PR #11 (2026-12-07). The README
-  now carries the 2026-12-13 snapshot.
+- `README.md` results: the `fct_fetch_health` count was refreshed in PR #11 (2026-12-07).
 - `league_key` naming: PR #12 (2026-12-13) maps the upstream keys to neutral ones. The reasons are in
   the README's Decisions section.
