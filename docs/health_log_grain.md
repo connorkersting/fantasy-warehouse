@@ -49,7 +49,7 @@ three would throw away real fetch records (and break the row and sum reconciliat
 
 The upstream is not blameless, though: the period that distinguishes the rows is only in free text.
 
-## Fix in this repo (PR left for Connor's review)
+## Fix in this repo (merged 2026-12-07, PR #8)
 
 The grain becomes `run x source x league x scoring_period`:
 
@@ -88,8 +88,8 @@ and the new key accepted impossible period sets. Both are fixed above. A re-revi
 fixes and found that short windows not starting at 1 still passed, and that this doc overstated
 message-drift detection; both are fixed too.
 
-Why it waits for review: it changes a declared grain and edits a source test and a mart contract,
-which the project rules reserve for Connor's explicit OK.
+The PR was held for review before merging because it changes a declared grain and edits a source test
+and a mart contract.
 
 ## Proposed upstream fix (for the fantasy-football repo; not done from here)
 
@@ -107,8 +107,8 @@ which the project rules reserve for Connor's explicit OK.
    `fct_fetch_health.row_delta_pct` for `espn_transactions` would be misled. Either key the cache meta
    by period or write `rows_prev = NA` for this source.
 
-## Not changed
+## Left out of this fix, done since
 
-- `README.md` results (the `fct_fetch_health` count there is a dated snapshot; refreshing it is a
-  separate change, with the date, per CLAUDE.md).
-- The `league_key` naming question (separate open item).
+- `README.md` results: the `fct_fetch_health` count was refreshed in PR #11 (2026-12-07).
+- `league_key` naming: PR #12 (2026-12-13) maps the upstream keys to neutral ones. The reasons are in
+  the README's Decisions section.
