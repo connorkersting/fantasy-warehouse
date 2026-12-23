@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 # Projection sources (fct_projection_error) and ranking sources (fct_source_rank_accuracy) are separate enums.
 LABELS = {"espn": "ESPN", "consensus": "Consensus", "cbs": "CBS"}
 EARLY_WEEKS = 4  # the 2026-10-11 snapshot covered weeks 1-4
+FRESHNESS_LIMIT_HOURS = 72  # same as error_after for health_log in models/staging/_sources.yml
 MARTS = ["dim_player", "fct_lineup_outcome", "fct_advice_by_league_season", "fct_projection_error",
          "fct_projection_accuracy_by_source", "fct_source_rank_accuracy", "fct_fetch_health"]
 
@@ -134,6 +135,21 @@ def build_summary() -> str:
             f"{len(run['results'])} nodes ({detail}).{warning}")
 
 
+def data_age(con: duckdb.DuckDBPyConnection) -> str:
+    """How old the newest upstream fetch in the warehouse is, with a warning past the source's freshness limit."""
+    latest, hours = con.sql("""
+        SELECT strftime(MAX(fetched_at) AT TIME ZONE 'UTC', '%Y-%m-%d %H:%M'),
+               (epoch(now()) - epoch(MAX(fetched_at))) / 3600
+        FROM fct_fetch_health
+    """).fetchone()
+    if latest is None:
+        return "Data: WARNING: no upstream fetch is logged in `fct_fetch_health`, so the age of the data is unknown."
+    warning = "" if hours <= FRESHNESS_LIMIT_HOURS else (
+        f" WARNING: older than the {FRESHNESS_LIMIT_HOURS} h freshness limit; the fantasy-football checkout "
+        "needs a pull and this warehouse a rebuild before publishing.")
+    return f"Data: latest upstream fetch {latest} UTC, {hours / 24:.1f} days before this file was written.{warning}"
+
+
 def render(con: duckdb.DuckDBPyConnection) -> list[str]:
     out: list[str] = []
     latest = con.sql("SELECT season, week FROM fct_lineup_outcome ORDER BY season DESC, week DESC LIMIT 1").fetchone()
@@ -142,7 +158,7 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
     season, week = latest
     out += [f"# Results: data through week {week} of {season}", "",
             (f"Generated {date.today().isoformat()} by `scripts/readme_results.py` from the built warehouse. "
-            "Aggregates only: no league, player or ranking rows."), "", build_summary(), ""]
+            "Aggregates only: no league, player or ranking rows."), "", build_summary(), "", data_age(con), ""]
 
     # Projection accuracy, pooled over positions (weighted by projections).
     by_source = con.sql("""
