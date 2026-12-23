@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parent.parent
 LABELS = {"espn": "ESPN", "consensus": "Consensus", "cbs": "CBS"}
 EARLY_WEEKS = 4  # the 2026-10-11 snapshot covered weeks 1-4
 FRESHNESS_LIMIT_HOURS = 72  # same as error_after for health_log in models/staging/_sources.yml
-MARTS = ["dim_player", "fct_lineup_outcome", "fct_advice_by_league_season", "fct_projection_error",
+MARTS = ["dim_league", "dim_player", "fct_lineup_outcome", "fct_advice_by_league_season", "fct_projection_error",
          "fct_projection_accuracy_by_source", "fct_source_rank_accuracy", "fct_fetch_health"]
 
 # Naive baseline: predict a player's points as his average actual points in earlier weeks of the same league
@@ -110,6 +110,33 @@ def fmt(x: float | None) -> str:
 
 def pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.1%}"
+
+
+def league_weeks(con: duckdb.DuckDBPyConnection) -> str:
+    """How many separate league-weeks the evaluable decisions cover: two slots of one week are two decisions."""
+    n_eval, n_league_weeks = con.sql("""
+        SELECT COUNT(*), COUNT(DISTINCT (league_key, season, week))
+        FROM fct_lineup_outcome
+        WHERE recommended_pts IS NOT NULL AND platform_pts IS NOT NULL AND hindsight_pts IS NOT NULL
+    """).fetchone()
+    return (f"The {n_eval} evaluable decisions cover {n_league_weeks} separate league-weeks: a league-week replayed "
+            "at two snapshot slots counts as two decisions, and those two are not independent.")
+
+
+def moved_groups(con: duckdb.DuckDBPyConnection) -> str:
+    """League x slot groups that gained or lost, with their wins and losses, without the league key."""
+    moved = con.sql("""
+        SELECT a.snapshot_slot, a.n_weeks_evaluable, a.total_vs_platform_pts, l.is_enabled,
+               a.n_weeks_beat_platform, a.n_weeks_trailed_platform
+        FROM fct_advice_by_league_season AS a
+        INNER JOIN dim_league AS l USING (league_key)
+        WHERE a.total_vs_platform_pts <> 0
+        ORDER BY a.total_vs_platform_pts DESC
+    """).fetchall()
+    return ("Groups with a non-zero net (league x slot, league not named): "
+            + "; ".join(f"{slot} slot, {n} week{'' if n == 1 else 's'}, {pts:+.1f} pts, beat {beat}, trailed {trailed} "
+                        f"({'active' if on else 'disbanded'} league)"
+                        for slot, n, pts, on, beat, trailed in moved) + ".")
 
 
 def lineup_flags(con: duckdb.DuckDBPyConnection) -> str:
@@ -281,21 +308,11 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
             (f"`fct_advice_by_league_season`: {n} replayed decisions, {n_eval} evaluable. "
             f"Beat the platform's lineup {beat}, tied {n_eval - beat - trailed}, trailed {trailed}. "
             f"Points: +{fmt(gain or 0)} in league-slots that gained, {fmt(loss or 0)} in those that lost, "
-            f"net {fmt((rec or 0) - (plat or 0))}."), "",
+            f"net {fmt((rec or 0) - (plat or 0))}."), "", league_weeks(con), "",
             (f"Hindsight capture (recommended points / best possible lineup's points): {pct(rec / hind)} pooled, "
             f"{lo:.0%} to {hi:.0%} across the {groups} league x slot groups. The platform's own lineups "
             f"captured {pct(plat / hind)} pooled."), "", lineup_flags(con), ""]
-    # League x slot groups that gained or lost, without the league key.
-    moved = con.sql("""
-        SELECT a.snapshot_slot, a.n_weeks_evaluable, a.total_vs_platform_pts, l.is_enabled
-        FROM fct_advice_by_league_season AS a
-        INNER JOIN dim_league AS l USING (league_key)
-        WHERE a.total_vs_platform_pts <> 0
-        ORDER BY a.total_vs_platform_pts DESC
-    """).fetchall()
-    out += ["Groups with a non-zero net (league x slot, league not named): "
-            + "; ".join(f"{slot} slot, {n} week{'' if n == 1 else 's'}, {pts:+.1f} pts ({'active' if on else 'disbanded'} league)"
-                        for slot, n, pts, on in moved) + ".", ""]
+    out += [moved_groups(con), ""]
 
     # Pipeline health.
     health = con.sql("SELECT health_level, COUNT(*) FROM fct_fetch_health GROUP BY 1 ORDER BY 2 DESC").fetchall()
@@ -344,7 +361,7 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
 def checksums(con: duckdb.DuckDBPyConnection) -> list[str]:
     """MD5 of each mart's rows in sorted text form, for comparing two builds locally. Never commit the output."""
     lines = []
-    for mart in ["dim_league", *MARTS]:
+    for mart in MARTS:
         rows, digest = con.sql(f"""
             SELECT COUNT(*), md5(COALESCE(string_agg(t::VARCHAR, '|' ORDER BY t::VARCHAR), '')) FROM {mart} AS t
         """).fetchone()
