@@ -88,16 +88,41 @@ models:
           - accepted_values:
               arguments: {values: [startsit, early, waivers]}
       - {name: recommended_pts, data_type: double}
-      - {name: platform_pts, data_type: double}
-      - {name: hindsight_pts, data_type: double}
+      - name: platform_pts
+        data_type: double
+        description: >
+          Points of the lineup actually started on the platform that week: his own lineup, not an untouched default.
+          Upstream reads it after the games, so it can include a player added after the snapshot.
+      - name: hindsight_pts
+        data_type: double
+        description: >
+          Points of the best lineup the snapshot roster could have fielded, leaving out players in an IR slot at the
+          time. A player added later is not in it, so platform_pts can be higher.
       - {name: baseline_pts, data_type: double}
       - {name: points_left_on_bench, data_type: double}
-      - {name: vs_platform_pts, data_type: double}
+      - name: vs_platform_pts
+        data_type: double
+        description: >
+          Upstream's recommended_pts - platform_pts. Above 0 means the advice scored more than the lineup actually
+          started.
       - {name: baseline_gap_pts, data_type: double}
       - {name: hindsight_capture_rate, data_type: double}
-      - {name: n_missing, data_type: integer}
-      - {name: n_platform_missing, data_type: integer}
-      - {name: n_illegal, data_type: integer}
+      - name: n_missing
+        data_type: integer
+        description: >
+          Players on the whole roster (bench included) who could have played but have no actual score. Upstream
+          counts them as 0 points in the recommended, baseline and hindsight totals, so above 0 means a total
+          may be too low.
+      - name: n_platform_missing
+        data_type: integer
+        description: >
+          The platform's starters with no actual score. Upstream leaves them out of platform_pts, so above 0
+          means platform_pts may be too low.
+      - name: n_illegal
+        data_type: integer
+        description: >
+          Slots in the recommended lineup the platform would have refused. Their points still count in
+          recommended_pts.
 
   - name: fct_projection_error
     description: "Grain: league x season x week x snapshot slot x player x projection source."
@@ -236,8 +261,16 @@ models:
               arguments: {values: [green, yellow, red]}
       - {name: http_status, data_type: integer}
       - {name: rows_fetched, data_type: integer}
-      - {name: rows_previous, data_type: integer}
-      - {name: row_delta_pct, data_type: double}
+      - name: rows_previous
+        data_type: integer
+        description: >
+          Rows in the previous fetch of the same source and league. Not comparable for espn_transactions: there it is
+          usually another scoring period's count. See docs/health_log_grain.md.
+      - name: row_delta_pct
+        data_type: double
+        description: >
+          Change in rows against rows_previous. Not comparable for espn_transactions, where it compares different
+          scoring periods and means nothing. See docs/health_log_grain.md.
       - {name: upstream_age_hours, data_type: double}
       - {name: elapsed_seconds, data_type: double}
 

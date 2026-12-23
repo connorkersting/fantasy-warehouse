@@ -21,7 +21,8 @@ REPO = Path(__file__).resolve().parent.parent
 # Projection sources (fct_projection_error) and ranking sources (fct_source_rank_accuracy) are separate enums.
 LABELS = {"espn": "ESPN", "consensus": "Consensus", "cbs": "CBS"}
 EARLY_WEEKS = 4  # the 2026-10-11 snapshot covered weeks 1-4
-MARTS = ["dim_player", "fct_lineup_outcome", "fct_advice_by_league_season", "fct_projection_error",
+FRESHNESS_LIMIT_HOURS = 72  # same as error_after for health_log in models/staging/_sources.yml
+MARTS = ["dim_league", "dim_player", "fct_lineup_outcome", "fct_advice_by_league_season", "fct_projection_error",
          "fct_projection_accuracy_by_source", "fct_source_rank_accuracy", "fct_fetch_health"]
 
 # Naive baseline: predict a player's points as his average actual points in earlier weeks of the same league
@@ -82,6 +83,26 @@ ORDER BY mae
 """
 
 
+# Weeks behind the published numbers, per replay fact: only rows that can be scored count, because a week whose
+# rows have no actual points yet adds nothing to the results. Each fact is loaded from its own files upstream.
+WEEKS_SQL = """
+WITH scored AS (
+    SELECT 'lineups' AS fact, season, week FROM fct_lineup_outcome
+    WHERE recommended_pts IS NOT NULL AND platform_pts IS NOT NULL AND hindsight_pts IS NOT NULL
+    UNION ALL
+    SELECT 'projections', season, week FROM fct_projection_error
+    WHERE actual_pts IS NOT NULL AND projected_pts IS NOT NULL
+    UNION ALL
+    SELECT 'rankings', season, week FROM fct_source_rank_accuracy
+    WHERE spearman_rho IS NOT NULL
+)
+SELECT fact, season, MIN(week), MAX(week), COUNT(DISTINCT week)
+FROM scored
+WHERE season = (SELECT MAX(season) FROM scored)
+GROUP BY fact, season
+"""
+
+
 def fmt(x: float | None) -> str:
     """Two decimals, or n/a for a NULL aggregate (for example a source whose every rho is missing)."""
     return "n/a" if x is None else f"{x:.2f}"
@@ -89,6 +110,62 @@ def fmt(x: float | None) -> str:
 
 def pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.1%}"
+
+
+def league_weeks(con: duckdb.DuckDBPyConnection) -> str:
+    """How many separate league-weeks the evaluable decisions cover: two slots of one week are two decisions."""
+    n_eval, n_league_weeks = con.sql("""
+        SELECT COUNT(*), COUNT(DISTINCT (league_key, season, week))
+        FROM fct_lineup_outcome
+        WHERE recommended_pts IS NOT NULL AND platform_pts IS NOT NULL AND hindsight_pts IS NOT NULL
+    """).fetchone()
+    return (f"The {n_eval} evaluable decisions cover {n_league_weeks} separate league-weeks: a league-week replayed "
+            "at two snapshot slots counts as two decisions, and those two are not independent.")
+
+
+def moved_groups(con: duckdb.DuckDBPyConnection) -> str:
+    """League x slot groups that gained or lost, with their wins and losses, without the league key."""
+    moved = con.sql("""
+        SELECT a.snapshot_slot, a.n_weeks_evaluable, a.total_vs_platform_pts, l.is_enabled,
+               a.n_weeks_beat_platform, a.n_weeks_trailed_platform
+        FROM fct_advice_by_league_season AS a
+        INNER JOIN dim_league AS l USING (league_key)
+        WHERE a.total_vs_platform_pts <> 0
+        ORDER BY a.total_vs_platform_pts DESC
+    """).fetchall()
+    return ("Groups with a non-zero net (league x slot, league not named): "
+            + "; ".join(f"{slot} slot, {n} week{'' if n == 1 else 's'}, {pts:+.1f} pts, beat {beat}, trailed {trailed} "
+                        f"({'active' if on else 'disbanded'} league)"
+                        for slot, n, pts, on, beat, trailed in moved) + ".")
+
+
+def lineup_flags(con: duckdb.DuckDBPyConnection) -> str:
+    """How many evaluable decisions rest on an incomplete or illegal lineup, and the net points without them.
+
+    "Evaluable" only means the three point totals are known. Upstream still writes a total when a player has
+    no actual score, so the counts are the only sign of it. A NULL count is flagged: unknown is not clean.
+    """
+    n_eval, flagged, missing, platform_missing, illegal, unknown, net, net_clean = con.sql("""
+        WITH evaluable AS (
+            SELECT
+                n_missing, n_platform_missing, n_illegal,
+                recommended_pts - platform_pts AS vs_platform,
+                n_missing IS NULL OR n_platform_missing IS NULL OR n_illegal IS NULL AS has_unknown_count,
+                COALESCE(n_missing, 1) > 0 OR COALESCE(n_platform_missing, 1) > 0
+                    OR COALESCE(n_illegal, 1) > 0 AS is_flagged,
+            FROM fct_lineup_outcome
+            WHERE recommended_pts IS NOT NULL AND platform_pts IS NOT NULL AND hindsight_pts IS NOT NULL
+        )
+        SELECT
+            COUNT(*), COUNT_IF(is_flagged), COUNT_IF(n_missing > 0), COUNT_IF(n_platform_missing > 0),
+            COUNT_IF(n_illegal > 0), COUNT_IF(has_unknown_count),
+            SUM(vs_platform), SUM(vs_platform) FILTER (WHERE NOT is_flagged),
+        FROM evaluable
+    """).fetchone()
+    return (f"Lineup completeness: of the {n_eval} evaluable decisions, {flagged} had a player with no score, an illegal "
+            f"slot or an unknown count (no score on the roster {missing}, no score among the platform's starters "
+            f"{platform_missing}, illegal slots {illegal}, unknown count {unknown}; one decision can be in more than "
+            f"one). Net points without those {flagged}: {fmt(net_clean)} (all evaluable: {fmt(net)}).")
 
 
 def build_summary() -> str:
@@ -105,15 +182,52 @@ def build_summary() -> str:
             f"{len(run['results'])} nodes ({detail}).{warning}")
 
 
+def data_age(con: duckdb.DuckDBPyConnection) -> str:
+    """How old the newest upstream fetch in the warehouse is, with a warning past the source's freshness limit."""
+    latest, hours = con.sql("""
+        SELECT strftime(MAX(fetched_at) AT TIME ZONE 'UTC', '%Y-%m-%d %H:%M'),
+               (epoch(now()) - epoch(MAX(fetched_at))) / 3600
+        FROM fct_fetch_health
+    """).fetchone()
+    if latest is None:
+        return "Data: WARNING: no upstream fetch is logged in `fct_fetch_health`, so the age of the data is unknown."
+    warning = "" if hours <= FRESHNESS_LIMIT_HOURS else (
+        f" WARNING: older than the {FRESHNESS_LIMIT_HOURS} h freshness limit; the fantasy-football checkout "
+        "needs a pull and this warehouse a rebuild before publishing.")
+    return f"Data: latest upstream fetch {latest} UTC, {hours / 24:.1f} days before this file was written.{warning}"
+
+
+def week_coverage(con: duckdb.DuckDBPyConnection) -> tuple[str, str]:
+    """The title, and one line with the weeks each replay fact covers in the latest season.
+
+    The title names a week only when all three facts end there: README.md copies it as "data through week N".
+    """
+    rows = {fact: (season, lo, hi, n) for fact, season, lo, hi, n in con.sql(WEEKS_SQL).fetchall()}
+    if not rows:
+        return "Results: no scored weeks", "Weeks covered: WARNING: no replay fact has a scored row."
+    season = next(iter(rows.values()))[0]
+    ranges = [rows[fact][1:] if fact in rows else None for fact in ("lineups", "projections", "rankings")]
+    parts = [f"{fact} " + ("none" if r is None else f"{r[0]} to {r[1]} ({r[2]} distinct)")
+             for fact, r in zip(("lineups", "projections", "rankings"), ranges)]
+    line = f"Weeks covered in {season}, scored rows only: " + ", ".join(parts) + "."
+    if len(set(ranges)) > 1:
+        line += " WARNING: the three do not cover the same weeks; look for a missing replay file before publishing."
+    if len({r and r[1] for r in ranges}) > 1:
+        return f"Results: {season}, tables end at different weeks (see Weeks covered)", line
+    return f"Results: data through week {ranges[0][1]} of {season}", line
+
+
 def render(con: duckdb.DuckDBPyConnection) -> list[str]:
     out: list[str] = []
-    latest = con.sql("SELECT season, week FROM fct_lineup_outcome ORDER BY season DESC, week DESC LIMIT 1").fetchone()
+    latest = con.sql("SELECT season FROM fct_lineup_outcome ORDER BY season DESC LIMIT 1").fetchone()
     if latest is None:
         raise SystemExit("fct_lineup_outcome is empty: run `uv run dbt build` first")
-    season, week = latest
-    out += [f"# Results: data through week {week} of {season}", "",
+    season = latest[0]
+    title, weeks_line = week_coverage(con)
+    out += [f"# {title}", "",
             (f"Generated {date.today().isoformat()} by `scripts/readme_results.py` from the built warehouse. "
-            "Aggregates only: no league, player or ranking rows."), "", build_summary(), ""]
+            "Aggregates only: no league, player or ranking rows."), "", build_summary(), "", data_age(con), "",
+            weeks_line, ""]
 
     # Projection accuracy, pooled over positions (weighted by projections).
     by_source = con.sql("""
@@ -194,21 +308,11 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
             (f"`fct_advice_by_league_season`: {n} replayed decisions, {n_eval} evaluable. "
             f"Beat the platform's lineup {beat}, tied {n_eval - beat - trailed}, trailed {trailed}. "
             f"Points: +{fmt(gain or 0)} in league-slots that gained, {fmt(loss or 0)} in those that lost, "
-            f"net {fmt((rec or 0) - (plat or 0))}."), "",
+            f"net {fmt((rec or 0) - (plat or 0))}."), "", league_weeks(con), "",
             (f"Hindsight capture (recommended points / best possible lineup's points): {pct(rec / hind)} pooled, "
             f"{lo:.0%} to {hi:.0%} across the {groups} league x slot groups. The platform's own lineups "
-            f"captured {pct(plat / hind)} pooled."), ""]
-    # League x slot groups that gained or lost, without the league key.
-    moved = con.sql("""
-        SELECT a.snapshot_slot, a.n_weeks_evaluable, a.total_vs_platform_pts, l.is_enabled
-        FROM fct_advice_by_league_season AS a
-        INNER JOIN dim_league AS l USING (league_key)
-        WHERE a.total_vs_platform_pts <> 0
-        ORDER BY a.total_vs_platform_pts DESC
-    """).fetchall()
-    out += ["Groups with a non-zero net (league x slot, league not named): "
-            + "; ".join(f"{slot} slot, {n} week{'' if n == 1 else 's'}, {pts:+.1f} pts ({'active' if on else 'disbanded'} league)"
-                        for slot, n, pts, on in moved) + ".", ""]
+            f"captured {pct(plat / hind)} pooled."), "", lineup_flags(con), ""]
+    out += [moved_groups(con), ""]
 
     # Pipeline health.
     health = con.sql("SELECT health_level, COUNT(*) FROM fct_fetch_health GROUP BY 1 ORDER BY 2 DESC").fetchall()
@@ -257,7 +361,7 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
 def checksums(con: duckdb.DuckDBPyConnection) -> list[str]:
     """MD5 of each mart's rows in sorted text form, for comparing two builds locally. Never commit the output."""
     lines = []
-    for mart in ["dim_league", *MARTS]:
+    for mart in MARTS:
         rows, digest = con.sql(f"""
             SELECT COUNT(*), md5(COALESCE(string_agg(t::VARCHAR, '|' ORDER BY t::VARCHAR), '')) FROM {mart} AS t
         """).fetchone()
@@ -279,6 +383,7 @@ def main() -> int:
         print(f"warehouse file not found: {path}", file=sys.stderr)
         return 1
     with duckdb.connect(str(path), read_only=True) as con:
+        con.execute("SET TimeZone='UTC'")  # checksums hash fetched_at as text, which depends on the session zone
         if args.checksums:
             print("\n".join(checksums(con)))
             return 0
