@@ -31,7 +31,8 @@ parsed = (f"select *, regexp_extract(replace(filename, '\\', '/'), 'snapshots/(\
 total, distinct = con.sql(
     f"select count(*), count(distinct (p.season, p.week, p.snap_slot, p.league, player_key)) from ({parsed})"
 ).fetchone()
-print(f"{'roster':14s} rows={total:6d} distinct(season, week, snap_slot, league, player_key)={distinct}")
+print(f"{'roster':14s} rows={total:6d} distinct(season, week, snap_slot, league, player_key)={distinct}"
+      f"{'  <-- NOT UNIQUE' if total != distinct else ''}")
 
 print("\nenums:")
 enum_queries = {
