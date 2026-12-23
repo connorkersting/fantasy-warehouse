@@ -83,6 +83,26 @@ ORDER BY mae
 """
 
 
+# Weeks behind the published numbers, per replay fact: only rows that can be scored count, because a week whose
+# rows have no actual points yet adds nothing to the results. Each fact is loaded from its own files upstream.
+WEEKS_SQL = """
+WITH scored AS (
+    SELECT 'lineups' AS fact, season, week FROM fct_lineup_outcome
+    WHERE recommended_pts IS NOT NULL AND platform_pts IS NOT NULL AND hindsight_pts IS NOT NULL
+    UNION ALL
+    SELECT 'projections', season, week FROM fct_projection_error
+    WHERE actual_pts IS NOT NULL AND projected_pts IS NOT NULL
+    UNION ALL
+    SELECT 'rankings', season, week FROM fct_source_rank_accuracy
+    WHERE spearman_rho IS NOT NULL
+)
+SELECT fact, season, MIN(week), MAX(week), COUNT(DISTINCT week)
+FROM scored
+WHERE season = (SELECT MAX(season) FROM scored)
+GROUP BY fact, season
+"""
+
+
 def fmt(x: float | None) -> str:
     """Two decimals, or n/a for a NULL aggregate (for example a source whose every rho is missing)."""
     return "n/a" if x is None else f"{x:.2f}"
@@ -150,15 +170,37 @@ def data_age(con: duckdb.DuckDBPyConnection) -> str:
     return f"Data: latest upstream fetch {latest} UTC, {hours / 24:.1f} days before this file was written.{warning}"
 
 
+def week_coverage(con: duckdb.DuckDBPyConnection) -> tuple[str, str]:
+    """The title, and one line with the weeks each replay fact covers in the latest season.
+
+    The title names a week only when all three facts end there: README.md copies it as "data through week N".
+    """
+    rows = {fact: (season, lo, hi, n) for fact, season, lo, hi, n in con.sql(WEEKS_SQL).fetchall()}
+    if not rows:
+        return "Results: no scored weeks", "Weeks covered: WARNING: no replay fact has a scored row."
+    season = next(iter(rows.values()))[0]
+    ranges = [rows[fact][1:] if fact in rows else None for fact in ("lineups", "projections", "rankings")]
+    parts = [f"{fact} " + ("none" if r is None else f"{r[0]} to {r[1]} ({r[2]} distinct)")
+             for fact, r in zip(("lineups", "projections", "rankings"), ranges)]
+    line = f"Weeks covered in {season}, scored rows only: " + ", ".join(parts) + "."
+    if len(set(ranges)) > 1:
+        line += " WARNING: the three do not cover the same weeks; look for a missing replay file before publishing."
+    if len({r and r[1] for r in ranges}) > 1:
+        return f"Results: {season}, tables end at different weeks (see Weeks covered)", line
+    return f"Results: data through week {ranges[0][1]} of {season}", line
+
+
 def render(con: duckdb.DuckDBPyConnection) -> list[str]:
     out: list[str] = []
-    latest = con.sql("SELECT season, week FROM fct_lineup_outcome ORDER BY season DESC, week DESC LIMIT 1").fetchone()
+    latest = con.sql("SELECT season FROM fct_lineup_outcome ORDER BY season DESC LIMIT 1").fetchone()
     if latest is None:
         raise SystemExit("fct_lineup_outcome is empty: run `uv run dbt build` first")
-    season, week = latest
-    out += [f"# Results: data through week {week} of {season}", "",
+    season = latest[0]
+    title, weeks_line = week_coverage(con)
+    out += [f"# {title}", "",
             (f"Generated {date.today().isoformat()} by `scripts/readme_results.py` from the built warehouse. "
-            "Aggregates only: no league, player or ranking rows."), "", build_summary(), "", data_age(con), ""]
+            "Aggregates only: no league, player or ranking rows."), "", build_summary(), "", data_age(con), "",
+            weeks_line, ""]
 
     # Projection accuracy, pooled over positions (weighted by projections).
     by_source = con.sql("""
