@@ -308,6 +308,7 @@ def main() -> int:
         print(f"warehouse file not found: {path}", file=sys.stderr)
         return 1
     with duckdb.connect(str(path), read_only=True) as con:
+        con.execute("SET TimeZone='UTC'")  # checksums hash fetched_at as text, which depends on the session zone
         if args.checksums:
             print("\n".join(checksums(con)))
             return 0
