@@ -95,9 +95,22 @@ models:
       - {name: vs_platform_pts, data_type: double}
       - {name: baseline_gap_pts, data_type: double}
       - {name: hindsight_capture_rate, data_type: double}
-      - {name: n_missing, data_type: integer}
-      - {name: n_platform_missing, data_type: integer}
-      - {name: n_illegal, data_type: integer}
+      - name: n_missing
+        data_type: integer
+        description: >
+          Players on the whole roster (bench included) who could have played but have no actual score. Upstream
+          counts them as 0 points in the recommended, baseline and hindsight totals, so above 0 means a total
+          may be too low.
+      - name: n_platform_missing
+        data_type: integer
+        description: >
+          The platform's starters with no actual score. Upstream leaves them out of platform_pts, so above 0
+          means platform_pts may be too low.
+      - name: n_illegal
+        data_type: integer
+        description: >
+          Slots in the recommended lineup the platform would have refused. Their points still count in
+          recommended_pts.
 
   - name: fct_projection_error
     description: "Grain: league x season x week x snapshot slot x player x projection source."

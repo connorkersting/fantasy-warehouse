@@ -91,6 +91,35 @@ def pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.1%}"
 
 
+def lineup_flags(con: duckdb.DuckDBPyConnection) -> str:
+    """How many evaluable decisions rest on an incomplete or illegal lineup, and the net points without them.
+
+    "Evaluable" only means the three point totals are known. Upstream still writes a total when a player has
+    no actual score, so the counts are the only sign of it. A NULL count is flagged: unknown is not clean.
+    """
+    n_eval, flagged, missing, platform_missing, illegal, unknown, net, net_clean = con.sql("""
+        WITH evaluable AS (
+            SELECT
+                n_missing, n_platform_missing, n_illegal,
+                recommended_pts - platform_pts AS vs_platform,
+                n_missing IS NULL OR n_platform_missing IS NULL OR n_illegal IS NULL AS has_unknown_count,
+                COALESCE(n_missing, 1) > 0 OR COALESCE(n_platform_missing, 1) > 0
+                    OR COALESCE(n_illegal, 1) > 0 AS is_flagged,
+            FROM fct_lineup_outcome
+            WHERE recommended_pts IS NOT NULL AND platform_pts IS NOT NULL AND hindsight_pts IS NOT NULL
+        )
+        SELECT
+            COUNT(*), COUNT_IF(is_flagged), COUNT_IF(n_missing > 0), COUNT_IF(n_platform_missing > 0),
+            COUNT_IF(n_illegal > 0), COUNT_IF(has_unknown_count),
+            SUM(vs_platform), SUM(vs_platform) FILTER (WHERE NOT is_flagged),
+        FROM evaluable
+    """).fetchone()
+    return (f"Lineup completeness: of the {n_eval} evaluable decisions, {flagged} had a player with no score, an illegal "
+            f"slot or an unknown count (no score on the roster {missing}, no score among the platform's starters "
+            f"{platform_missing}, illegal slots {illegal}, unknown count {unknown}; one decision can be in more than "
+            f"one). Net points without those {flagged}: {fmt(net_clean)} (all evaluable: {fmt(net)}).")
+
+
 def build_summary() -> str:
     """One line on the last dbt invocation, from target/run_results.json."""
     path = REPO / "target" / "run_results.json"
@@ -197,7 +226,7 @@ def render(con: duckdb.DuckDBPyConnection) -> list[str]:
             f"net {fmt((rec or 0) - (plat or 0))}."), "",
             (f"Hindsight capture (recommended points / best possible lineup's points): {pct(rec / hind)} pooled, "
             f"{lo:.0%} to {hi:.0%} across the {groups} league x slot groups. The platform's own lineups "
-            f"captured {pct(plat / hind)} pooled."), ""]
+            f"captured {pct(plat / hind)} pooled."), "", lineup_flags(con), ""]
     # League x slot groups that gained or lost, without the league key.
     moved = con.sql("""
         SELECT a.snapshot_slot, a.n_weeks_evaluable, a.total_vs_platform_pts, l.is_enabled
